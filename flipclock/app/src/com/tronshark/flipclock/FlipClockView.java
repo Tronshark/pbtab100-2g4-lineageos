@@ -824,6 +824,13 @@ public class FlipClockView extends View {
             sp.setStyle(Paint.Style.STROKE); sp.setStrokeWidth(dp(2)); sp.setColor(0xFF5AA8FF);
             canvas.drawRoundRect(new RectF(r.left-dp(4), r.top-dp(4), r.right+dp(4), r.bottom+dp(4)), dp(6), dp(6), sp);
         }
+        // show selected digit inside clock
+        if (selectedDigit != null && objRects.containsKey(selectedDigit)) {
+            RectF dr = objRects.get(selectedDigit);
+            Paint dpnt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            dpnt.setStyle(Paint.Style.STROKE); dpnt.setStrokeWidth(dp(2)); dpnt.setColor(0xFFFFB74D);
+            canvas.drawRoundRect(new RectF(dr.left-dp(2), dr.top-dp(2), dr.right+dp(2), dr.bottom+dp(2)), dp(6), dp(6), dpnt);
+        }
     }
 
     private boolean isDigitObj(String k) {
@@ -843,10 +850,18 @@ public class FlipClockView extends View {
     }
 
     private String hitTestDigit(float x, float y) {
+        String best = null; float bestD = Float.MAX_VALUE;
         for (Map.Entry<String, RectF> e : objRects.entrySet()) {
             if (!isDigitObj(e.getKey())) continue;
-            if (e.getValue().contains(x, y)) return e.getKey();
+            RectF r = e.getValue();
+            float dx = x - r.centerX();
+            float dy = y - r.centerY();
+            float d = (float) Math.sqrt(dx*dx + dy*dy);
+            if (r.contains(x,y)) return e.getKey();
+            if (d < bestD) { bestD = d; best = e.getKey(); }
         }
+        // if pinch center wasn't inside any digit but is near one (within clock area), use nearest
+        if (best != null && bestD < dp(120)) return best;
         return null;
     }
 
@@ -872,10 +887,14 @@ public class FlipClockView extends View {
                 String hit = hitTestObj(x, y);
                 selectedObj = hit;
                 draggingObj = (hit != null);
+                selectedDigit = null;
                 if (hit != null) {
                     dragStartRawX = x; dragStartRawY = y;
                     dragStartObjX = Prefs.objX(getContext(), hit, isLandscape());
                     dragStartObjY = Prefs.objY(getContext(), hit, isLandscape());
+                    if (Prefs.OBJ_CLOCK.equals(hit)) {
+                        selectedDigit = hitTestDigit(x, y);
+                    }
                 }
                 handler.removeCallbacks(longPressRunnable);
                 handler.postDelayed(longPressRunnable, 550);
