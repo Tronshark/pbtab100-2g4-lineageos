@@ -73,7 +73,8 @@ public class FlipClockView extends View {
     private Prefs.Theme theme = Prefs.THEMES[0];
     private String timeFormatPref = Prefs.TIME_SYSTEM;
     private String dateFormatPref = Prefs.DATE_SYSTEM;
-    private int clockSizePct = Prefs.DEFAULT_SIZE;
+    private int clockSizePortraitPct = Prefs.DEFAULT_SIZE;
+    private int clockSizeLandscapePct = Prefs.DEFAULT_SIZE;
     private String batteryMode = Prefs.BATTERY_BELOW;
     private boolean accentEnabled = false;
     private int accentColor = 0xFF7FC6FF;
@@ -117,7 +118,8 @@ public class FlipClockView extends View {
         theme = Prefs.themeFor(c);
         timeFormatPref = Prefs.timeFormat(c);
         dateFormatPref = Prefs.dateFormat(c);
-        clockSizePct = Prefs.clockSize(c);
+        clockSizePortraitPct = Prefs.clockSizePortrait(c);
+        clockSizeLandscapePct = Prefs.clockSizeLandscape(c);
         batteryMode = Prefs.batteryMode(c);
         accentEnabled = Prefs.accentEnabled(c);
         accentColor = Prefs.accentColor(c);
@@ -313,7 +315,7 @@ public class FlipClockView extends View {
         if (landscape) {
             // The clock is cardW * (4 + 2*0.10 + 0.46) wide.
             float widthFactor = 4f + 2f * 0.10f + 0.46f;
-            cardW = Math.min(W * 0.94f / widthFactor, H * 0.50f / 1.42f) * (clockSizePct / 100f);
+            cardW = Math.min(W * 0.94f / widthFactor, H * 0.50f / 1.42f) * (clockSizeLandscapePct / 100f);
             cardH = cardW * 1.42f;
             pairGap = cardW * 0.10f;
             colonSpace = cardW * 0.46f;
@@ -348,7 +350,7 @@ public class FlipClockView extends View {
         } else {
             // Stacked: hours row on top, minutes row below.
             // Larger cards so the clock fills the portrait screen.
-            cardW = Math.min(W * 0.44f, H * 0.185f) * (clockSizePct / 100f);
+            cardW = Math.min(W * 0.44f, H * 0.185f) * (clockSizePortraitPct / 100f);
             cardH = cardW * 1.42f;
             pairGap = cardW * 0.10f;
             colonSpace = 0f;

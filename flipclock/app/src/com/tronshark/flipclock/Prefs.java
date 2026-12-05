@@ -16,7 +16,9 @@ public final class Prefs {
     public static final String KEY_THEME = "card_theme";
     public static final String KEY_TIME_FORMAT = "time_format";
     public static final String KEY_DATE_FORMAT = "date_format";
-    public static final String KEY_CLOCK_SIZE = "clock_size";          // percent, 100 default
+    public static final String KEY_CLOCK_SIZE = "clock_size";          // legacy
+    public static final String KEY_CLOCK_SIZE_PORTRAIT = "clock_size_portrait";
+    public static final String KEY_CLOCK_SIZE_LANDSCAPE = "clock_size_landscape";
     public static final String KEY_BATTERY = "battery_mode";           // below|bottom|hidden
     public static final String KEY_ACCENT = "accent_color";            // int color, 0 = default
     public static final String KEY_ACCENT_ENABLED = "accent_enabled";  // bool
@@ -76,7 +78,26 @@ public final class Prefs {
     }
 
     public static int clockSize(Context c) {
+        // legacy fallback
         int v = sp(c).getInt(KEY_CLOCK_SIZE, DEFAULT_SIZE);
+        if (v < MIN_SIZE) return MIN_SIZE;
+        if (v > MAX_SIZE) return MAX_SIZE;
+        return v;
+    }
+
+    public static int clockSizePortrait(Context c) {
+        SharedPreferences p = sp(c);
+        int def = clockSize(c);
+        int v = p.getInt(KEY_CLOCK_SIZE_PORTRAIT, def);
+        if (v < MIN_SIZE) return MIN_SIZE;
+        if (v > MAX_SIZE) return MAX_SIZE;
+        return v;
+    }
+
+    public static int clockSizeLandscape(Context c) {
+        SharedPreferences p = sp(c);
+        int def = clockSize(c);
+        int v = p.getInt(KEY_CLOCK_SIZE_LANDSCAPE, def);
         if (v < MIN_SIZE) return MIN_SIZE;
         if (v > MAX_SIZE) return MAX_SIZE;
         return v;

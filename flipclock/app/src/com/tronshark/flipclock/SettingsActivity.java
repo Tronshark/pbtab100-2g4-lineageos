@@ -6,10 +6,12 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
+import android.util.DisplayMetrics;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -23,10 +25,17 @@ public class SettingsActivity extends Activity {
 
     private FlipClockView preview;
     private LinearLayout root;
+    private FrameLayout previewFrame;
+    private TextView sizeLabel;
+    private SeekBar sizeSeek;
+    private boolean previewLandscape = false;
+
+    private static final String EXTRA_PREVIEW_LANDSCAPE = "preview_landscape";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        previewLandscape = getIntent().getBooleanExtra(EXTRA_PREVIEW_LANDSCAPE, false);
 
         ScrollView scroll = new ScrollView(this);
         scroll.setBackgroundColor(0xFF111215);
@@ -34,40 +43,15 @@ public class SettingsActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(16);
-        root.setPadding(pad, dp(12), pad, dp(24));
+        root.setPadding(pad, dp(12), pad, dp(28));
         scroll.addView(root, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         addTitle("Flip Clock settings");
         addSubtitle("Changes apply to the screen saver and preview.");
 
-        // Live preview
-        preview = new FlipClockView(this);
-        LinearLayout previewBox = new LinearLayout(this);
-        previewBox.setOrientation(LinearLayout.VERTICAL);
-        previewBox.setBackgroundColor(Color.BLACK);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.BLACK);
-        bg.setCornerRadius(dp(12));
-        bg.setStroke(dp(1), 0xFF33363C);
-        previewBox.setBackground(bg);
-        previewBox.setPadding(dp(2), dp(2), dp(2), dp(2));
-        LinearLayout.LayoutParams pvLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(260));
-        pvLp.topMargin = dp(12);
-        pvLp.bottomMargin = dp(8);
-        previewBox.addView(preview, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        root.addView(previewBox, pvLp);
-
-        Button previewBtn = makeActionButton("Open full preview");
-        previewBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                // just finish settings; user can open preview from launcher/dream settings
-                finish();
-            }
-        });
-        root.addView(previewBtn);
+        addSection("Preview (device ratio)");
+        addPreview();
 
         addSection("Clock size");
         addSizeSlider();
@@ -98,8 +82,9 @@ public class SettingsActivity extends Activity {
 
         addSection("");
         TextView hint = new TextView(this);
-        hint.setText("Tip: the screen saver uses these settings automatically. "
-                + "In Settings > Display > Screen saver you can tap \"Start now\" to see it.");
+        hint.setText("Tip: size is saved separately for portrait and landscape. "
+                + "Use the preview toggle above to adjust each one. "
+                + "The screen saver uses these settings automatically.");
         hint.setTextColor(0xFF8A8F98);
         hint.setTextSize(13f);
         hint.setLineSpacing(0f, 1.2f);
@@ -118,6 +103,133 @@ public class SettingsActivity extends Activity {
     protected void onPause() {
         if (preview != null) preview.stop();
         super.onPause();
+    }
+
+    private void addPreview() {
+        // Orientation toggle
+        LinearLayout toggleRow = new LinearLayout(this);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        final Button portraitBtn = makeSmallToggle("Portrait");
+        final Button landscapeBtn = makeSmallToggle("Landscape");
+        LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp.setMargins(0, 0, dp(6), 0);
+        LinearLayout.LayoutParams blp2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        blp2.setMargins(dp(6), 0, 0, 0);
+        toggleRow.addView(portraitBtn, blp);
+        toggleRow.addView(landscapeBtn, blp2);
+        root.addView(toggleRow);
+
+        previewFrame = new FrameLayout(this);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(Color.BLACK);
+        bg.setCornerRadius(dp(12));
+        bg.setStroke(dp(1), 0xFF33363C);
+        previewFrame.setBackground(bg);
+        previewFrame.setClipToOutline(true);
+
+        preview = new FlipClockView(this);
+        previewFrame.addView(preview, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(previewFrame);
+        applyPreviewOrientation(false);
+
+        View.OnClickListener toggle = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                previewLandscape = (v == landscapeBtn);
+                applyPreviewOrientation(true);
+                styleToggle(portraitBtn, !previewLandscape);
+                styleToggle(landscapeBtn, previewLandscape);
+                syncSizeSlider();
+            }
+        };
+        portraitBtn.setOnClickListener(toggle);
+        landscapeBtn.setOnClickListener(toggle);
+        styleToggle(portraitBtn, !previewLandscape);
+        styleToggle(landscapeBtn, previewLandscape);
+    }
+
+    private void applyPreviewOrientation(boolean refresh) {
+        // Use the real device screen metrics so the preview matches the device ratio.
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int screenW = dm.widthPixels;
+        int screenH = dm.heightPixels;
+        int deviceW = Math.min(screenW, screenH);
+        int deviceH = Math.max(screenW, screenH);
+
+        int availW = dm.widthPixels - dp(32);
+        int frameW;
+        int frameH;
+        if (previewLandscape) {
+            frameW = availW;
+            frameH = Math.round(frameW * (deviceW / (float) deviceH));
+        } else {
+            // Don't make portrait preview absurdly tall; cap height.
+            int maxH = Math.round(dm.heightPixels * 0.52f);
+            frameH = maxH;
+            frameW = Math.round(frameH * (deviceW / (float) deviceH));
+            if (frameW > availW) {
+                frameW = availW;
+                frameH = Math.round(frameW * (deviceH / (float) deviceW));
+            }
+        }
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(frameW, frameH);
+        lp.topMargin = dp(10);
+        lp.bottomMargin = dp(8);
+        lp.gravity = Gravity.CENTER_HORIZONTAL;
+        previewFrame.setLayoutParams(lp);
+        previewFrame.requestLayout();
+        if (refresh && preview != null) {
+            preview.reloadPrefs();
+            preview.invalidate();
+        }
+    }
+
+    private void addSizeSlider() {
+        sizeLabel = new TextView(this);
+        sizeLabel.setTextColor(0xFFD5D8DD);
+        sizeLabel.setTextSize(14f);
+        root.addView(sizeLabel);
+
+        sizeSeek = new SeekBar(this);
+        sizeSeek.setMax(Prefs.MAX_SIZE - Prefs.MIN_SIZE);
+        sizeSeek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int v = Prefs.MIN_SIZE + progress;
+                sizeLabel.setText(sizeLabelText(v));
+                if (fromUser) {
+                    String key = previewLandscape ? Prefs.KEY_CLOCK_SIZE_LANDSCAPE : Prefs.KEY_CLOCK_SIZE_PORTRAIT;
+                    Prefs.putInt(SettingsActivity.this, key, v);
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        lp.bottomMargin = dp(4);
+        root.addView(sizeSeek, lp);
+
+        TextView hint = new TextView(this);
+        hint.setText("This slider adjusts the size for the preview mode shown above (portrait or landscape). Each mode is saved separately.");
+        hint.setTextColor(0xFF8A8F98);
+        hint.setTextSize(12f);
+        root.addView(hint);
+
+        syncSizeSlider();
+    }
+
+    private void syncSizeSlider() {
+        int v = previewLandscape ? Prefs.clockSizeLandscape(this) : Prefs.clockSizePortrait(this);
+        if (sizeSeek != null) sizeSeek.setProgress(v - Prefs.MIN_SIZE);
+        if (sizeLabel != null) sizeLabel.setText(sizeLabelText(v));
+    }
+
+    private String sizeLabelText(int v) {
+        return (previewLandscape ? "Landscape" : "Portrait") + " size: " + v + "%";
     }
 
     private void addTitle(String text) {
@@ -142,6 +254,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void addSection(String text) {
+        if (text == null || text.isEmpty()) return;
         TextView tv = new TextView(this);
         tv.setText(text);
         tv.setTextColor(0xFFE2E5EA);
@@ -188,45 +301,8 @@ public class SettingsActivity extends Activity {
         root.addView(row);
     }
 
-    private void addSizeSlider() {
-        final TextView label = new TextView(this);
-        final int current = Prefs.clockSize(this);
-        label.setText("Size: " + current + "%");
-        label.setTextColor(0xFFD5D8DD);
-        label.setTextSize(14f);
-        root.addView(label);
-
-        SeekBar sb = new SeekBar(this);
-        sb.setMax(Prefs.MAX_SIZE - Prefs.MIN_SIZE);
-        sb.setProgress(current - Prefs.MIN_SIZE);
-        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                int v = Prefs.MIN_SIZE + progress;
-                label.setText("Size: " + v + "%");
-                if (fromUser) {
-                    Prefs.putInt(SettingsActivity.this, Prefs.KEY_CLOCK_SIZE, v);
-                    refreshPreview();
-                }
-            }
-            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
-            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
-        });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(6);
-        lp.bottomMargin = dp(4);
-        root.addView(sb, lp);
-
-        TextView hint = new TextView(this);
-        hint.setText("Slide to make the clock smaller or larger (portrait and landscape).");
-        hint.setTextColor(0xFF8A8F98);
-        hint.setTextSize(12f);
-        root.addView(hint);
-    }
-
     private void addThemeChoices() {
         String current = Prefs.theme(this);
-        // two rows of 3
         LinearLayout row = null;
         for (int i = 0; i < Prefs.THEMES.length; i++) {
             if (i % 3 == 0) {
@@ -358,7 +434,6 @@ public class SettingsActivity extends Activity {
         }
         hex.setText(String.format("#%06X", (0xFFFFFF & Color.rgb(rgb[0], rgb[1], rgb[2]))));
 
-        // Preset accent swatches
         TextView presetLabel = new TextView(this);
         presetLabel.setText("Quick presets:");
         presetLabel.setTextColor(0xFF8A8F98);
@@ -440,13 +515,31 @@ public class SettingsActivity extends Activity {
         return b;
     }
 
+    private Button makeSmallToggle(String text) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(14f);
+        b.setPadding(dp(8), dp(10), dp(8), dp(10));
+        return b;
+    }
+
+    private void styleToggle(Button b, boolean selected) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(selected ? 0xFF24486E : 0xFF2A2D33);
+        d.setCornerRadius(dp(10));
+        d.setStroke(dp(1), selected ? 0xFF5AA8FF : 0xFF44484F);
+        b.setBackground(d);
+        b.setTextColor(selected ? 0xFFFFFFFF : 0xFFBFC5CE);
+    }
+
     private void refreshPreview() {
         if (preview != null) preview.reloadPrefs();
     }
 
     private void rebuild() {
-        // Simplest way to refresh selection highlights without complex state.
         Intent i = getIntent();
+        i.putExtra(EXTRA_PREVIEW_LANDSCAPE, previewLandscape);
         finish();
         overridePendingTransition(0, 0);
         startActivity(i);
