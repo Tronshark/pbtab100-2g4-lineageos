@@ -190,7 +190,10 @@ on hardware that was abandoned at Android 9 — yes. If you need speed above all
 
 ## Files, scripts and checksums
 
-The GitHub repo contains:
+Everything is on GitHub:
+**https://github.com/Tronshark/pbtab100-2g4-lineageos**
+
+The repo contains:
 
 * `stock/` — stock `boot.img`, `recovery.img`, `dtbo.img`, `logo.img`, `lk.img`, both preloader
   images, with SHA-256 checksums.
