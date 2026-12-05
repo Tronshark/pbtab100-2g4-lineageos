@@ -373,6 +373,33 @@ Full details, the frame format, regeneration and debug logs:
 
 ---
 
+## Flip Clock screen saver
+
+The built-in screen saver list on this GSI only offers **Clock** (a fixed AOSP
+analog face), **Colours**, **Photo Frame** and **Photo Table**. [`flipclock/`](flipclock/)
+adds a custom **split-flap flip clock** as a proper Android `DreamService`, so it
+shows up in **Settings → Display → Screen saver** like any built-in face:
+
+* four flipping cards for **HH:MM** (follows the 12/24-hour setting);
+* the **day and date** underneath;
+* a **battery icon with the live percentage** and `Charging` in green while
+  plugged in;
+* pure black background, tap to dismiss.
+
+It is a tiny signed APK built with the SDK toolchain directly — no Gradle,
+no root, nothing written outside the app:
+
+```bat
+flipclock\build.ps1                 :: builds flipclock.apk
+flipclock\install-screensaver.bat   :: installs + selects it as the screen saver
+```
+
+Preview it from **Settings → Display → Screen saver → Flip Clock → Start now**,
+or just let it start while charging / docked. Build details and removal steps:
+[`flipclock/README.md`](flipclock/README.md).
+
+---
+
 ## Restoring stock
 
 Small stock partitions are in [`stock/`](stock/) with checksums in
@@ -433,6 +460,8 @@ twrp/                   TWRP 3.7 port: image, fallback, flash/rollback scripts, 
 lineage_recovery/       LineageOS Recovery 18.1 port: image, fallback, flash/rollback scripts
 lk/                     unlock-warning-free lk image, builder, BROM flash/rollback script
 logo/                   custom boot splash, source art, preview, builder, BROM flash script
+charger/                Samsung-style off-mode charging screen (frames + script)
+flipclock/              custom split-flap clock screen saver (Android Daydream APK)
 docs/ARTICLE.md         the long write-up (publishable)
 docs/TWRP.md            TWRP port: how it was built, flashing, keys, limitations
 docs/LINEAGE_RECOVERY.md Lineage Recovery port: how it was built, flashing, keys, limitations
