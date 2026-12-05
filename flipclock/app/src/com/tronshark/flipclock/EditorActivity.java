@@ -87,7 +87,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         } else { // AM/PM
             items = new String[] { "Change color", "Adjust size", "Reset size to default", "Hide/remove" };
         }
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog)
                 .setTitle(label(obj))
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
@@ -129,7 +129,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
     @Override
     public void onEmptyLongPress() {
         String[] items = new String[] { "Change background color", "Set background photo", "Set background video", "Clear background media", "Add object/widget", "Open full settings" };
-        new AlertDialog.Builder(this)
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog)
                 .setTitle("Background / Add")
                 .setItems(items, new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
@@ -156,7 +156,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         }
         if (missing.isEmpty()) { Toast.makeText(this, "All objects are already visible", Toast.LENGTH_SHORT).show(); return; }
         CharSequence[] arr = labels.toArray(new CharSequence[0]);
-        new AlertDialog.Builder(this).setTitle("Add object").setItems(arr, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog).setTitle("Add object").setItems(arr, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int which) {
                 String obj = missing.get(which);
                 Prefs.setObjVisible(EditorActivity.this, obj, view.isLandscape(), true);
@@ -168,7 +168,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
     private void showDateFormatPicker() {
         final String[] labels = new String[] { "System default", "Short", "Long", "Medium", "Numeric", "ISO", "Hidden" };
         final String[] values = new String[] { Prefs.DATE_SYSTEM, Prefs.DATE_SHORT, Prefs.DATE_LONG, Prefs.DATE_MEDIUM, Prefs.DATE_NUMERIC, Prefs.DATE_ISO, Prefs.DATE_NONE };
-        new AlertDialog.Builder(this).setTitle("Date format").setItems(labels, new DialogInterface.OnClickListener() {
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog).setTitle("Date format").setItems(labels, new DialogInterface.OnClickListener() {
             @Override public void onClick(DialogInterface d, int which) { Prefs.putString(EditorActivity.this, Prefs.KEY_DATE_FORMAT, values[which]); view.reloadPrefs(); }
         }).show();
     }
@@ -185,7 +185,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
             @Override public void onStartTrackingTouch(SeekBar seekBar) {} @Override public void onStopTrackingTouch(SeekBar seekBar) {}
         });
         box.addView(t); box.addView(sb);
-        new AlertDialog.Builder(this).setTitle("Adjust size").setView(box).setPositiveButton("OK", null).show();
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog).setTitle("Adjust size").setView(box).setPositiveButton("OK", null).show();
     }
 
     private void showColorPicker(final String obj) { showRgbPicker("Color", Prefs.objColor(this,obj,view.isLandscape()), new ColorCb(){ public void onColor(int c){ Prefs.setObjColor(EditorActivity.this,obj,view.isLandscape(),c); view.reloadPrefs(); }}); }
@@ -210,7 +210,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
             box.addView(sb);
         }
         apply.run();
-        new AlertDialog.Builder(this).setTitle(title).setView(box).setPositiveButton("OK", null).show();
+        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog).setTitle(title).setView(box).setPositiveButton("OK", null).show();
     }
 
     private void pickBgPhoto() {
