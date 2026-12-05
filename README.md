@@ -143,10 +143,12 @@ The tablet panel is 600×1024 at 160 dpi. Android 12L shows a taskbar when the s
 
 ## Restoring stock
 
-All stock partitions are in [`stock/`](stock/) with checksums in
-[`stock/SHA256SUMS.txt`](stock/SHA256SUMS.txt). To boot the stock system again you need the stock
-`system` and `vendor` images (too large to host in this repo — dump them from your own device with
-[`scripts/dump_stock.bat`](scripts/dump_stock.bat), or contact the repo owner).
+Small stock partitions are in [`stock/`](stock/) with checksums in
+[`stock/SHA256SUMS.txt`](stock/SHA256SUMS.txt). The **complete restorable firmware subset**
+(stock `system` and `vendor` included) is published as GitHub **Release assets** — see
+[`docs/FULL_DUMP.md`](docs/FULL_DUMP.md) for the file list, hashes, split/join instructions and
+restore commands. Device-unique partitions (`nvram`, `nvdata`, `persist`, `protect*`, `tee*`,
+`metadata`, …) are intentionally not published.
 
 Minimal restore of a broken boot (e.g. after a bad Magisk patch):
 
@@ -191,11 +193,16 @@ python mtk.py reset
 ## Repo contents
 
 ```
-stock/              stock boot, recovery, dtbo, logo, lk and preloader images + SHA256SUMS
-scripts/            flashing, dumping and unpacking helpers
-docs/ARTICLE.md     the long write-up (publishable)
-docs/PARTITIONS.md  full partition map
+stock/                  small stock partitions (boot, recovery, dtbo, logo, lk, preloaders)
+scripts/                flashing, dumping and unpacking helpers
+docs/ARTICLE.md         the long write-up (publishable)
+docs/FULL_DUMP.md       full stock firmware release: files, hashes, join + restore guide
+docs/PARTITIONS.md      full partition map
+SHA256SUMS-stock.txt    checksums for every published release asset
 ```
+
+Stock `system` + `vendor` + modem firmware are attached to the **Releases** page, not committed
+here (GitHub caps a release file at 2 GiB; `system.img` is split into two parts).
 
 ## Credits
 

@@ -1,0 +1,34 @@
+# SHA-256 checksums — published stock assets (GitHub Release)
+
+# Small stock partitions
+8b53c95cf370198a27a8ca37286bf89237dc7a8d7425f2848089b12440dfc1bc  boot.img
+30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58  boot_para.img
+68e71eb3b793b7617ed8e575e5a2d35152b090c86ea109bbc04b93ed481a4196  para.img
+6d6cfcd88a7a110b4cf29e0e3c286b8adfbceb751f3dd28ff5d6239ad217526c  recovery.img
+0a6e7b0dbc194601a25594619a6d8c480acceecfc3337264215c5bea674599ee  dtbo.img
+ad9d015165abd72b2851f5454604d07003ece26885a91bf30b4292498fea2634  logo.img
+080f2744a14eee21933603acff625dc034ea6b73b66a0088c54ba766e33ef34d  lk.img
+080f2744a14eee21933603acff625dc034ea6b73b66a0088c54ba766e33ef34d  lk2.img
+eb654fd8caaf2df15909a84bbec75de626b85d6a3d9ec60b5d81f15a0e9bd705  loader_ext1.img
+eb654fd8caaf2df15909a84bbec75de626b85d6a3d9ec60b5d81f15a0e9bd705  loader_ext2.img
+4820726f1450b9b60c4f2d919db225755c0e5b0048b975cd70aad2ab5730c103  preloader_a.img
+4820726f1450b9b60c4f2d919db225755c0e5b0048b975cd70aad2ab5730c103  preloader_b.img
+
+# Modem / coprocessor firmware
+84b8bf26e02536ab7e923b50f5e25ea93ea92da3b4bb7f011124f6532b69b71c  md1img.img
+c94926a481cd2207b4ecc7d08a0279fed561ad9c3e08af46ac855fcf9d49cbfa  md1dsp.img
+50b5cd3a299622858d921701955f8f7117abf473b6c090b8f4eefe21f5388f9e  mcupmfw.img
+9d5a216009070aecf6e8fbd4a2443fb386a87ec7780b7792ba0a94705b16ae55  spmfw.img
+080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e  gz1.img
+080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e  gz2.img
+
+# Large partitions
+c0da8eb8f90dc2be6361d51548f9914794d8062e920ab1bc5b692cb576278df7  vendor.img
+
+# system.img is split because GitHub caps release assets at 2 GiB.
+# Join with: copy /b system.img.001 + system.img.002 system.img
+5d48c0e591252830c5faf137829e3e32b7fb9765382fc97140f67529349ee605  system.img.001
+e78eecea5c7145cc6375f27dd2bec4d9b791fdbc4d67178b2eabefb2bdadc737  system.img.002
+
+# Joined system.img (2684354560 bytes) must be:
+42277bd3e9a5a6334b63fddd2eb15f12a8b752ff659e2cabd1ede7589a474114  system.img
