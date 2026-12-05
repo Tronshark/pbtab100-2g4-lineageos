@@ -11,6 +11,11 @@ as a daily driver.
 > **Tested and working: LineageOS 19.1 (Android 12) `a64_bvN` GSI by Andy Yan.**
 > Android 13+ does **not** boot on this device (see [Why Android 13 fails](#why-android-13-fails)).
 
+> **Stock firmware download:** all flashable stock images (boot, recovery, dtbo, logo, lk,
+> preloaders, modem firmware, **system**, **vendor**) are attached to the
+> [**stock-20261204 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/stock-20261204)
+> (~1.1 GB, gzip + split). See [`docs/FULL_DUMP.md`](docs/FULL_DUMP.md) for hashes and restore steps.
+
 ---
 
 ## Device facts (read from the stock firmware)
