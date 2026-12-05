@@ -314,6 +314,34 @@ Full instructions, keys and checksums: [`docs/LINEAGE_RECOVERY.md`](docs/LINEAGE
 
 ---
 
+## Custom boot splash + no-warning LK (optional)
+
+Two independent boot-visual mods are included with reproducible builders. Both were flashed over
+BROM and verified on the reference unit.
+
+**Custom splash** — replaces the four boot frames inside the stock `logo` container and keeps
+every charging-animation slot:
+
+```bat
+logo\flash-logo-brom.bat
+```
+
+See [`logo/README.md`](logo/README.md) for the container layout and the pixel format (600x1024
+portrait, **BGRA**, 6 bits per channel — an 8-bit build does not fit). Stock rollback:
+`python mtk.py w logo stock\logo.img`.
+
+**No-warning LK** — removes the orange "Your device has loaded a different operating system"
+screen from the bootloader:
+
+```bat
+lk\flash-lk-nowarn-brom.bat
+```
+
+This writes **only** `lk` (`mmcblk0p22`). It is the riskiest optional mod here — read
+[`lk/README.md`](lk/README.md) first. Stock rollback: `python mtk.py w lk stock\lk.img`.
+
+---
+
 ## Restoring stock
 
 Small stock partitions are in [`stock/`](stock/) with checksums in
@@ -372,6 +400,8 @@ stock/                  small stock partitions (boot, recovery, dtbo, logo, lk, 
 scripts/                flashing, dumping, unpacking and performance-tuning helpers
 twrp/                   TWRP 3.7 port: image, fallback, flash/rollback scripts, checksums
 lineage_recovery/       LineageOS Recovery 18.1 port: image, fallback, flash/rollback scripts
+lk/                     unlock-warning-free lk image, builder, BROM flash/rollback script
+logo/                   custom boot splash, source art, preview, builder, BROM flash script
 docs/ARTICLE.md         the long write-up (publishable)
 docs/TWRP.md            TWRP port: how it was built, flashing, keys, limitations
 docs/LINEAGE_RECOVERY.md Lineage Recovery port: how it was built, flashing, keys, limitations
