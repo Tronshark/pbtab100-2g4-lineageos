@@ -102,12 +102,13 @@ public class FlipClockView extends View {
     private float dragStartRawX, dragStartRawY;
     private int dragStartObjX, dragStartObjY;
     private boolean longPressFired = false;
+    private boolean pressedOnObject = false;
     private String selectedDigit = null; // h1/h2/m1/m2 inside clock
     private final Runnable longPressRunnable = new Runnable() {
         @Override public void run() {
             longPressFired = true;
             if (editorListener != null) {
-                if (selectedObj != null) editorListener.onObjectLongPress(selectedObj);
+                if (pressedOnObject && selectedObj != null) editorListener.onObjectLongPress(selectedObj);
                 else editorListener.onEmptyLongPress();
             }
         }
@@ -886,6 +887,7 @@ public class FlipClockView extends View {
                 pinching = false;
                 String hit = hitTestObj(x, y);
                 if (hit != null) {
+                    pressedOnObject = true;
                     selectedObj = hit;
                     draggingObj = true;
                     dragStartRawX = x; dragStartRawY = y;
@@ -898,6 +900,7 @@ public class FlipClockView extends View {
                     }
                 } else {
                     // keep current selection so pinch-anywhere can resize it
+                    pressedOnObject = false;
                     draggingObj = false;
                     dragStartRawX = x; dragStartRawY = y;
                 }
