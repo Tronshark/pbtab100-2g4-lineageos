@@ -102,6 +102,7 @@ public class FlipClockView extends View {
     private float dragStartRawX, dragStartRawY;
     private int dragStartObjX, dragStartObjY;
     private boolean longPressFired = false;
+    private String selectedDigit = null; // h1/h2/m1/m2 inside clock
     private final Runnable longPressRunnable = new Runnable() {
         @Override public void run() {
             longPressFired = true;
@@ -539,6 +540,7 @@ public class FlipClockView extends View {
 
             for (int i = 0; i < 4; i++) {
                 float cw = dcw[i]; float ch = dch[i]; float cx = dcx[i]; float cy = dcy[i];
+                recordRect(dObjs[i], cx, cy, cw, ch); // for per-digit pinch resize
                 RectF card = new RectF(cx - cw/2f, cy - ch/2f, cx + cw/2f, cy + ch/2f);
                 drawCardBase(canvas, card, cw * 0.14f);
 
@@ -824,12 +826,25 @@ public class FlipClockView extends View {
         }
     }
 
+    private boolean isDigitObj(String k) {
+        return Prefs.OBJ_H1.equals(k) || Prefs.OBJ_H2.equals(k) || Prefs.OBJ_M1.equals(k) || Prefs.OBJ_M2.equals(k);
+    }
+
     private String hitTestObj(float x, float y) {
         if (selectedObj != null && objRects.containsKey(selectedObj)) {
             RectF r = objRects.get(selectedObj);
             if (r != null && r.contains(x, y)) return selectedObj;
         }
         for (Map.Entry<String, RectF> e : objRects.entrySet()) {
+            if (isDigitObj(e.getKey())) continue; // digits are inside clock box
+            if (e.getValue().contains(x, y)) return e.getKey();
+        }
+        return null;
+    }
+
+    private String hitTestDigit(float x, float y) {
+        for (Map.Entry<String, RectF> e : objRects.entrySet()) {
+            if (!isDigitObj(e.getKey())) continue;
             if (e.getValue().contains(x, y)) return e.getKey();
         }
         return null;
@@ -872,7 +887,18 @@ public class FlipClockView extends View {
                     draggingObj = false;
                     handler.removeCallbacks(longPressRunnable);
                     pinchStartDist = dist(e);
-                    pinchStartSize = Prefs.objSize(getContext(), selectedObj, isLandscape());
+                    // if pinching inside clock, resize the specific digit under pinch center
+                    if (Prefs.OBJ_CLOCK.equals(selectedObj)) {
+                        float cxp = (e.getX(0) + e.getX(1)) / 2f;
+                        float cyp = (e.getY(0) + e.getY(1)) / 2f;
+                        String digit = hitTestDigit(cxp, cyp);
+                        selectedDigit = digit;
+                        String target = (digit != null) ? digit : Prefs.OBJ_CLOCK;
+                        pinchStartSize = Prefs.objSize(getContext(), target, isLandscape());
+                    } else {
+                        selectedDigit = null;
+                        pinchStartSize = Prefs.objSize(getContext(), selectedObj, isLandscape());
+                    }
                 }
                 return true;
             case MotionEvent.ACTION_MOVE:
@@ -881,7 +907,8 @@ public class FlipClockView extends View {
                     if (pinchStartDist > 0) {
                         float ratio = d / pinchStartDist;
                         int ns = clamp(Math.round(pinchStartSize * ratio), 30, 220);
-                        Prefs.setObjSize(getContext(), selectedObj, isLandscape(), ns);
+                        String target = (Prefs.OBJ_CLOCK.equals(selectedObj) && selectedDigit != null) ? selectedDigit : selectedObj;
+                        Prefs.setObjSize(getContext(), target, isLandscape(), ns);
                         invalidate();
                     }
                     return true;
