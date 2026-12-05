@@ -546,6 +546,8 @@ public class FlipClockView extends View {
                 drawCardBase(canvas, card, cw * 0.14f);
 
                 float seamY = card.centerY();
+                int digitColor = Prefs.objColor(getContext(), Prefs.OBJ_CLOCK, landscape);
+                digitPaint.setColor(digitColor);
                 digitPaint.setTextSize(ch * 0.72f);
                 flapPaint.setTextSize(ch * 0.72f);
                 Paint.FontMetrics fm2 = digitPaint.getFontMetrics();
@@ -590,6 +592,7 @@ public class FlipClockView extends View {
             float ax = W * Prefs.objX(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
             float ay = H * Prefs.objY(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
             float as = Prefs.objSize(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
+            ampmPaint.setColor(Prefs.objColor(getContext(), Prefs.OBJ_AMPM, landscape));
             ampmPaint.setTextSize(cardH * 0.16f * as);
             Paint.FontMetrics afm = ampmPaint.getFontMetrics();
             float aty = ay - (afm.ascent + afm.descent) / 2f;
@@ -603,6 +606,7 @@ public class FlipClockView extends View {
             float dx = W * Prefs.objX(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
             float dy = H * Prefs.objY(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
             float ds = Prefs.objSize(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
+            datePaint.setColor(Prefs.objColor(getContext(), Prefs.OBJ_DATE, landscape));
             datePaint.setTextSize(cardH * 0.17f * ds);
             Paint.FontMetrics dfm = datePaint.getFontMetrics();
             float dty = dy - (dfm.ascent + dfm.descent) / 2f;
@@ -732,7 +736,8 @@ public class FlipClockView extends View {
             drawBolt(c, body.centerX(), y, bh * 0.56f);
         }
 
-        battTextPaint.setColor(muted);
+        int bColor = Prefs.objColor(getContext(), Prefs.OBJ_BATTERY, getWidth() > getHeight());
+        battTextPaint.setColor(bColor);
         Paint.FontMetrics fm = battTextPaint.getFontMetrics();
         float ty = y - (fm.ascent + fm.descent) / 2f;
         c.drawText(txt, body.right + nubW + gap, ty, battTextPaint);
