@@ -541,7 +541,8 @@ public class FlipClockView extends View {
 
             for (int i = 0; i < 4; i++) {
                 float cw = dcw[i]; float ch = dch[i]; float cx = dcx[i]; float cy = dcy[i];
-                recordRect(dObjs[i], cx, cy, cw, ch); // for per-digit pinch resize
+                // smaller hit rect so it's easier to select the whole clock (gap between blue/orange)
+                recordRect(dObjs[i], cx, cy, cw * 0.78f, ch * 0.78f); // for per-digit pinch resize
                 RectF card = new RectF(cx - cw/2f, cy - ch/2f, cx + cw/2f, cy + ch/2f);
                 drawCardBase(canvas, card, cw * 0.14f);
 
@@ -820,9 +821,10 @@ public class FlipClockView extends View {
 
         if (selectedObj != null && objRects.containsKey(selectedObj) && Prefs.objVisible(getContext(), selectedObj, isLandscape())) {
             RectF r = objRects.get(selectedObj);
+            float pad = Prefs.OBJ_CLOCK.equals(selectedObj) ? dp(14) : dp(4);
             Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
             sp.setStyle(Paint.Style.STROKE); sp.setStrokeWidth(dp(2)); sp.setColor(0xFF5AA8FF);
-            canvas.drawRoundRect(new RectF(r.left-dp(4), r.top-dp(4), r.right+dp(4), r.bottom+dp(4)), dp(6), dp(6), sp);
+            canvas.drawRoundRect(new RectF(r.left-pad, r.top-pad, r.right+pad, r.bottom+pad), dp(8), dp(8), sp);
         }
         // show selected digit inside clock
         if (selectedDigit != null && objRects.containsKey(selectedDigit)) {
