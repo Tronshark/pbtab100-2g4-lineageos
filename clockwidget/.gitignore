@@ -1,0 +1,6 @@
+﻿build/
+__pycache__/
+*.pyc
+debug.keystore
+*.apk
+*.apk.idsig
