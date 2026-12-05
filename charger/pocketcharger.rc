@@ -1,0 +1,19 @@
+service pocketcharger /system/bin/sh /vendor/pbtab/pocketcharger.sh
+    class gsicharger
+    user root
+    group root system shell input graphics
+    oneshot
+    disabled
+
+# Primary path: the charger trigger fires in charger boot mode only.  The
+# vendor rc is parsed before the system init.rc action that starts the stock
+# charger, so pocketcharger.sh stops the stock charger itself once it has
+# verified its own frames and framebuffer.  Its event loop also has a watchdog
+# that stops the stock charger if it ever appears later.
+on charger
+    start pocketcharger
+
+# Belt and braces: if the charger trigger did not fire, start our replacement
+# the moment init reports the stock charger running.
+on property:init.svc.gsicharger=running
+    start pocketcharger

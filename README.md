@@ -342,6 +342,37 @@ This writes **only** `lk` (`mmcblk0p22`). It is the riskiest optional mod here â
 
 ---
 
+## Off-mode charging screen (Samsung One UI 6 style)
+
+The stock charger draws a **sideways** battery and then blanks the panel while
+leaving the backlight on â€” on this tablet that shows a **white/grey lit screen**
+instead of black. [`charger/`](charger/) replaces it with a self-contained,
+portrait charging screen that needs no compiler or NDK:
+
+* a large green **ring** filled to the exact live battery percentage (read from
+  `/sys/class/power_supply/battery/capacity` every second);
+* the **percentage** in the centre and an estimated **"X h YY min to full"**
+  line below, recalculated for each charge level from the pack capacity;
+* short **Power** = wake for 15 s (tap again to turn off), hold ~3 s = boot
+  Android, **Volume Up/Down** = flip rotation (saved to `/vendor/pbtab/config`);
+* unplug = screen off, then power off after 15 s;
+* the screen goes **fully black** (backlight off) after the timeout, not white.
+
+Frames are pre-rotated into the 1024x600 framebuffer layout and written to all
+three virtual buffers, so portrait is correct regardless of which buffer the
+controller scans. Only colours with `R == B` are used, so a possible red/blue
+channel swap cannot change the look.
+
+```bat
+charger\install-charger.bat     :: writes only to /vendor
+charger\uninstall-charger.bat   :: restores the stock charger
+```
+
+Full details, the frame format, regeneration and debug logs:
+[`charger/README.md`](charger/README.md).
+
+---
+
 ## Restoring stock
 
 Small stock partitions are in [`stock/`](stock/) with checksums in
