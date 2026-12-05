@@ -79,13 +79,13 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
     public void onObjectLongPress(final String obj) {
         String[] items;
         if (Prefs.OBJ_CLOCK.equals(obj)) {
-            items = new String[] { "Resize whole clock (pinch also works)", "Resize Hour 1", "Resize Hour 2", "Resize Minute 1", "Resize Minute 2", "Change number color", "Change clock background", "Hide/remove clock" };
+            items = new String[] { "Resize whole clock (pinch also works)", "Resize Hour 1", "Resize Hour 2", "Resize Minute 1", "Resize Minute 2", "Reset whole clock size", "Reset H1/H2/M1/M2 sizes", "Change number color", "Change clock background", "Hide/remove clock" };
         } else if (Prefs.OBJ_DATE.equals(obj)) {
-            items = new String[] { "Change color", "Adjust size", "Change date format", "Hide/remove" };
+            items = new String[] { "Change color", "Adjust size", "Reset size to default", "Change date format", "Hide/remove" };
         } else if (Prefs.OBJ_BATTERY.equals(obj)) {
-            items = new String[] { "Change color", "Adjust size", "Hide/remove" };
+            items = new String[] { "Change color", "Adjust size", "Reset size to default", "Hide/remove" };
         } else { // AM/PM
-            items = new String[] { "Change color", "Adjust size", "Hide/remove" };
+            items = new String[] { "Change color", "Adjust size", "Reset size to default", "Hide/remove" };
         }
         new AlertDialog.Builder(this)
                 .setTitle(label(obj))
@@ -101,14 +101,16 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         if (Prefs.OBJ_DATE.equals(obj)) {
             if (which == 0) showColorPicker(obj);
             else if (which == 1) showSizePicker(obj);
-            else if (which == 2) showDateFormatPicker();
-            else if (which == 3) { Prefs.setObjVisible(this,obj,view.isLandscape(), false); view.reloadPrefs(); }
+            else if (which == 2) { Prefs.resetObj(this,obj,view.isLandscape()); view.reloadPrefs(); }
+            else if (which == 3) showDateFormatPicker();
+            else if (which == 4) { Prefs.setObjVisible(this,obj,view.isLandscape(), false); view.reloadPrefs(); }
             return;
         }
         if (Prefs.OBJ_BATTERY.equals(obj) || Prefs.OBJ_AMPM.equals(obj)) {
             if (which == 0) showColorPicker(obj);
             else if (which == 1) showSizePicker(obj);
-            else if (which == 2) { Prefs.setObjVisible(this,obj,view.isLandscape(), false); view.reloadPrefs(); }
+            else if (which == 2) { Prefs.resetObj(this,obj,view.isLandscape()); view.reloadPrefs(); }
+            else if (which == 3) { Prefs.setObjVisible(this,obj,view.isLandscape(), false); view.reloadPrefs(); }
             return;
         }
         // clock box
@@ -117,9 +119,11 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         else if (which == 2) showSizePicker(Prefs.OBJ_H2);
         else if (which == 3) showSizePicker(Prefs.OBJ_M1);
         else if (which == 4) showSizePicker(Prefs.OBJ_M2);
-        else if (which == 5) showColorPicker(Prefs.OBJ_CLOCK);
-        else if (which == 6) showBgColorPicker();
-        else if (which == 7) { Prefs.setObjVisible(this,Prefs.OBJ_CLOCK,view.isLandscape(), false); view.reloadPrefs(); }
+        else if (which == 5) { Prefs.resetObj(this,Prefs.OBJ_CLOCK,view.isLandscape()); view.reloadPrefs(); }
+        else if (which == 6) { boolean l=view.isLandscape(); Prefs.resetObj(this,Prefs.OBJ_H1,l); Prefs.resetObj(this,Prefs.OBJ_H2,l); Prefs.resetObj(this,Prefs.OBJ_M1,l); Prefs.resetObj(this,Prefs.OBJ_M2,l); view.reloadPrefs(); }
+        else if (which == 7) showColorPicker(Prefs.OBJ_CLOCK);
+        else if (which == 8) showBgColorPicker();
+        else if (which == 9) { Prefs.setObjVisible(this,Prefs.OBJ_CLOCK,view.isLandscape(), false); view.reloadPrefs(); }
     }
 
     @Override
@@ -233,7 +237,8 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         if (requestCode == REQ_BG_PHOTO) { Prefs.setBgPhoto(this, s); Prefs.setBgType(this, Prefs.BG_PHOTO); }
         else if (requestCode == REQ_BG_VIDEO) { Prefs.setBgVideo(this, s); Prefs.setBgType(this, Prefs.BG_VIDEO); }
         else if (requestCode == REQ_OBJ_PHOTO && pendingPhotoObj != null) { Prefs.setObjPhoto(this, pendingPhotoObj, view.isLandscape(), s); pendingPhotoObj = null; }
-        view.reloadPrefs();
+        // recreate so VideoView/photo background refreshes cleanly
+        recreate();
     }
 
     private String label(String obj) {
