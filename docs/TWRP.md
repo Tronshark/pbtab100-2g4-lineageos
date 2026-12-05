@@ -97,9 +97,10 @@ the reliable method** and is what was used here. No Zadig/WinUSB driver replacem
 You need Python and [mtkclient](https://github.com/bkerler/mtkclient).
 
 1. **Power the tablet off** (hold Power ~15 s).
-2. Hold **Volume Down**, plug the USB cable into the PC, keep holding ~3-5 s. Windows should
-   show `MediaTek USB Port (COMx)`.
-3. Set `MTK` to the full path of `mtk.py` (or run the script from your mtkclient folder), then
+2. Connect the **USB cable to the PC**.
+3. Hold **Power + Volume Up + Volume Down together** until Windows shows
+   `MediaTek USB Port (COMx)` - that is BROM mode.
+4. Set `MTK` to the full path of `mtk.py` (or run the script from your mtkclient folder), then
    run the flash script:
 
    ```bat

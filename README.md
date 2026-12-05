@@ -122,9 +122,10 @@ lineage-19.1-20250606-UNOFFICIAL-a64_bvN.raw.img   (after decompress + unsparse)
 This is the exact procedure used. It **wipes user data** — back up anything you care about first.
 
 1. **Power the tablet off.**
-2. Plug in USB with **no buttons held**. Windows enumerates a `MediaTek USB Port`
-   (`VID_0E8D&PID_0003`) for a few seconds; mtkclient catches it. If it doesn't, hold
-   **Vol+ and Vol−** while plugging in to force BROM/preloader mode.
+2. Plug the USB cable into the PC. Windows may enumerate a `MediaTek USB Port`
+   (`VID_0E8D&PID_0003`) for a few seconds on its own. If it doesn't, hold
+   **Power + Vol+ + Vol− together** (all three) until Windows detects the `MediaTek USB Port`
+   — that is BROM/preloader mode.
 3. From the mtkclient directory, write the raw system image and wipe the encryption metadata:
 
    ```bat

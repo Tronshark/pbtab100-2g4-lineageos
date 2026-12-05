@@ -108,7 +108,8 @@ gzip -d system.img.gz
 
 ## Restoring stock with mtkclient
 
-Put the tablet in BROM/preloader mode (powered off, plug USB in with **no buttons held**), then
+Put the tablet in BROM/preloader mode: power it off, plug the USB cable into the PC, then hold
+**Power + Vol+ + Vol− together** (all three) until Windows shows `MediaTek USB Port`. Then
 from the mtkclient folder (after rebuilding `system.img` and `vendor.img`):
 
 ```bat

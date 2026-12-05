@@ -21,7 +21,7 @@ echo This writes TWRP to the RECOVERY partition of a PBTAB100-2G4.
 echo Android, boot and userdata are NOT touched.
 echo Rollback: restore-stock-recovery-pbtab100-2g4.bat
 echo.
-echo Steps: power the tablet OFF, hold Volume Down, plug in USB (BROM).
+echo Steps: connect USB, then hold Power + Volume Up + Volume Down until BROM is detected.
 echo.
 pause
 

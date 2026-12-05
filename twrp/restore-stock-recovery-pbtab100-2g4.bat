@@ -22,7 +22,7 @@ echo.
 echo This restores the original stock recovery partition.
 echo Android, boot and userdata are NOT touched.
 echo.
-echo Steps: power the tablet OFF, hold Volume Down, plug in USB (BROM).
+echo Steps: connect USB, then hold Power + Volume Up + Volume Down until BROM is detected.
 echo.
 pause
 
