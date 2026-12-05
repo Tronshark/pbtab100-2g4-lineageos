@@ -233,6 +233,26 @@ It is published for other owners of the exact model in the
 [TWRP release](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/twrp-3.7.0-pbtab100-2g4),
 with the stock recovery included for rollback. Guide: [`TWRP.md`](TWRP.md).
 
+## …and a Lineage Recovery too
+
+TWRP is powerful but heavy for a 600x1024 panel. I also ported **LineageOS Recovery 18.1 (Android
+11)** the same way: the tablet's **own stock recovery kernel**, a genuine 32-bit `armeabi-v7a`
+recovery ramdisk from the Galaxy S5 (`klte`, via LineageOS-for-microG — LineageOS does not publish
+standalone recoveries for most devices), the real partition map, and the stock MTK USB init
+(configfs gadget, `sys.usb.ffs.aio_compat=1`, UDC `musb-hdrc`).
+
+The recovery came up portrait with working touch on the first try. One thing broke, and it is a
+nice example of why pixel dimensions matter: the touch **back arrow is missing** on submenus. The
+cause was not a missing feature but geometry — the donor logo is **512x320**, sized for a 1080-wide
+phone. Recovery derives the back-arrow X from the logo width, so on this **600-wide** screen the
+arrow was drawn at **x = −18**: almost entirely clipped off the left edge, and its hit box with it.
+Scaling the logo assets to **384x240** moved the chevron to **x = 14, y = 80**, fully visible beside
+the logo. Nothing in the code changed — only the image sizes.
+
+It is published in the
+[Lineage Recovery release](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/lineage-recovery-18.1-pbtab100-2g4),
+with TWRP and stock recovery included for rollback. Guide: [`LINEAGE_RECOVERY.md`](LINEAGE_RECOVERY.md).
+
 ---
 
 ## Restoring stock
@@ -288,8 +308,12 @@ The repo contains:
   sparse-image unpacker, and the performance-tuning rc + batch file.
 * `twrp/` — **TWRP 3.7.0 port** for the PBTAB100-2G4 (primary + 90-degree fallback, flash and
   rollback scripts, checksums).
+* `lineage_recovery/` — **LineageOS Recovery 18.1 port** for the PBTAB100-2G4 (primary + RIGHT
+  fallback, flash and rollback scripts, checksums).
 * `docs/PARTITIONS.md` — the complete partition map read from the running device.
 * `docs/TWRP.md` — how the TWRP port was built, what was fixed, and its limitations.
+* `docs/LINEAGE_RECOVERY.md` — how the Lineage Recovery port was built, what was fixed, and its
+  limitations.
 
 Verified GSI checksums:
 

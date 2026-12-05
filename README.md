@@ -19,9 +19,13 @@ as a daily driver.
 > [**stock-20261204 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/stock-20261204)
 > (~1.1 GB, gzip + split). See [`docs/FULL_DUMP.md`](docs/FULL_DUMP.md) for hashes and restore steps.
 >
-> **Custom recovery:** a working **TWRP 3.7.0 port for the PBTAB100-2G4** is published in the
+> **Custom recovery:** two working ports for the PBTAB100-2G4 are published:
+> **TWRP 3.7.0** in the
 > [**twrp-3.7.0-pbtab100-2g4 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/twrp-3.7.0-pbtab100-2g4)
-> and in [`twrp/`](twrp/). See [`docs/TWRP.md`](docs/TWRP.md) for flashing and rollback.
+> ([`twrp/`](twrp/), see [`docs/TWRP.md`](docs/TWRP.md)), and
+> **LineageOS Recovery 18.1** in the
+> [**lineage-recovery-18.1-pbtab100-2g4 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/lineage-recovery-18.1-pbtab100-2g4)
+> ([`lineage_recovery/`](lineage_recovery/), see [`docs/LINEAGE_RECOVERY.md`](docs/LINEAGE_RECOVERY.md)).
 
 ---
 
@@ -267,6 +271,49 @@ instructions, keys and checksums: [`docs/TWRP.md`](docs/TWRP.md).
 
 ---
 
+## LineageOS Recovery 18.1 (community port)
+
+**There is no official Lineage Recovery** for this tablet. A working 32-bit **LineageOS Recovery
+18.1 (Android 11)** port is published in the
+[**lineage-recovery-18.1-pbtab100-2g4 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/lineage-recovery-18.1-pbtab100-2g4)
+and committed at
+[`lineage_recovery/lineage-recovery-18.1-pbtab100-2g4.img`](lineage_recovery/lineage-recovery-18.1-pbtab100-2g4.img).
+
+| Item | Value |
+|---|---|
+| Supported device | **PBTAB100-2G4 only** |
+| Recovery | LineageOS Recovery 18.1 (Android 11) |
+| Architecture | `armeabi-v7a` (32-bit) — the stock kernel is 32-bit |
+| Kernel | this tablet's own stock recovery kernel (Linux 4.4.146) |
+| Donor ramdisk | LineageOS-for-microG `klte` (Galaxy S5, MSM8974) recovery, `20260930` |
+| Display | 600x1024 portrait (`ro.minui.default_rotation=ROTATION_LEFT`) |
+| Target | `recovery` partition, 24 MiB, AOSP header v1 / page 2048 |
+
+**How it was built:** the stock kernel + a genuine 32-bit `armeabi-v7a` Lineage Recovery ramdisk
+from the Galaxy S5 (`klte`), the real PBTAB100 partition map, and the stock MTK `init.recovery.*.rc`
+(MTK configfs USB, `sys.usb.ffs.aio_compat=1`, UDC `musb-hdrc`), repacked in this tablet's exact
+boot-image format. A 64-bit donor will **not** boot.
+
+Device-specific work:
+
+* **Rotation**: `ro.minui.default_rotation=ROTATION_LEFT` (same direction as TWRP's working 270°).
+* **ADB**: root shell works (`ro.adb.secure=0`), USB `18d1:d001`.
+* **Back arrow**: the donor's 512x320 logo is sized for a 1080-wide phone; on this 600-wide panel
+  it pushed the touch back arrow off the left edge (x = −18). The port ships **384x240** logos so
+  the chevron sits at x = 14, y = 80 — visible and tappable.
+
+Flash with **BROM** (same reason as TWRP — `fastboot flash` is broken on this LK):
+
+```bat
+python mtk.py w recovery lineage-recovery-18.1-pbtab100-2g4.img
+```
+
+Then hold **Volume Up + Power**, choose **Recovery** with Volume Up, confirm with Volume Down.
+**Only the `recovery` partition changes.** Rollback to TWRP or stock with the included scripts.
+Full instructions, keys and checksums: [`docs/LINEAGE_RECOVERY.md`](docs/LINEAGE_RECOVERY.md).
+
+---
+
 ## Restoring stock
 
 Small stock partitions are in [`stock/`](stock/) with checksums in
@@ -323,7 +370,11 @@ python mtk.py reset
 ```
 stock/                  small stock partitions (boot, recovery, dtbo, logo, lk, preloaders)
 scripts/                flashing, dumping, unpacking and performance-tuning helpers
+twrp/                   TWRP 3.7 port: image, fallback, flash/rollback scripts, checksums
+lineage_recovery/       LineageOS Recovery 18.1 port: image, fallback, flash/rollback scripts
 docs/ARTICLE.md         the long write-up (publishable)
+docs/TWRP.md            TWRP port: how it was built, flashing, keys, limitations
+docs/LINEAGE_RECOVERY.md Lineage Recovery port: how it was built, flashing, keys, limitations
 docs/FULL_DUMP.md       full stock firmware release: files, hashes, join + restore guide
 docs/PARTITIONS.md      full partition map
 SHA256SUMS-stock.txt    checksums for every published release asset
