@@ -885,16 +885,21 @@ public class FlipClockView extends View {
                 longPressFired = false;
                 pinching = false;
                 String hit = hitTestObj(x, y);
-                selectedObj = hit;
-                draggingObj = (hit != null);
-                selectedDigit = null;
                 if (hit != null) {
+                    selectedObj = hit;
+                    draggingObj = true;
                     dragStartRawX = x; dragStartRawY = y;
                     dragStartObjX = Prefs.objX(getContext(), hit, isLandscape());
                     dragStartObjY = Prefs.objY(getContext(), hit, isLandscape());
                     if (Prefs.OBJ_CLOCK.equals(hit)) {
                         selectedDigit = hitTestDigit(x, y);
+                    } else {
+                        selectedDigit = null;
                     }
+                } else {
+                    // keep current selection so pinch-anywhere can resize it
+                    draggingObj = false;
+                    dragStartRawX = x; dragStartRawY = y;
                 }
                 handler.removeCallbacks(longPressRunnable);
                 handler.postDelayed(longPressRunnable, 550);
