@@ -33,5 +33,5 @@ if errorlevel 1 (
   exit /b 1
 )
 echo.
-echo Done. Unplug, then hold Volume Up + Power to boot TWRP.
+echo Done. Unplug, hold Volume Up + Power, choose Recovery (Volume Up), confirm (Volume Down).
 pause

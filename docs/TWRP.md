@@ -114,11 +114,13 @@ You need Python and [mtkclient](https://github.com/bkerler/mtkclient).
    python mtk.py w recovery twrp-3.7.0-pbtab100-2g4.img
    ```
 
-4. Unplug. Hold **Volume Up + Power** until recovery appears.
+4. Unplug. Hold **Volume Up + Power** to open the boot-mode menu.
 
 ### Boot keys
 
-* Recovery: **Volume Up + Power** (release Power when the screen changes, keep Volume Up).
+* **Volume Up + Power** opens the boot-mode menu (Recovery / Fastboot / Normal boot).
+* In the menu, **Volume Up** moves the arrow and **Volume Down** selects.
+* Choose **Recovery** to boot TWRP.
 * Bootloader/fastboot: `adb reboot bootloader`.
 
 ### Rollback

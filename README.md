@@ -260,7 +260,8 @@ nonexistent `super` partition):
 python mtk.py w recovery twrp-3.7.0-pbtab100-2g4.img
 ```
 
-Then boot recovery with **Volume Up + Power**. Rollback with the included stock recovery image.
+Then hold **Volume Up + Power** to open the boot-mode menu, choose **Recovery** with Volume Up and
+confirm with Volume Down. Rollback with the included stock recovery image.
 **Only the `recovery` partition changes** — Android, boot and userdata are untouched. Full
 instructions, keys and checksums: [`docs/TWRP.md`](docs/TWRP.md).
 
