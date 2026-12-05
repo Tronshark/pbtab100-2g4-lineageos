@@ -1,6 +1,14 @@
-# SHA-256 checksums — published stock assets (GitHub Release)
-
-# Small stock partitions
+# SHA-256 checksums - published stock assets (GitHub Release stock-20261204)
+#
+# system.img is gzip-compressed and split into 200 MiB parts (GitHub release timeout safety).
+#   join:   copy /b system.img.gz.001 + system.img.gz.002 + ... + system.img.gz.005 system.img.gz
+#   then:   gzip -d system.img.gz        (or 7-Zip: extract system.img.gz -> system.img)
+# vendor.img is gzip-compressed: gzip -d vendor.img.gz
+#
+# After extraction, the UNCOMPRESSED images must match:
+#   42277bd3e9a5a6334b63fddd2eb15f12a8b752ff659e2cabd1ede7589a474114  system.img  (2684354560 bytes)
+#   c0da8eb8f90dc2be6361d51548f9914794d8062e920ab1bc5b692cb576278df7  vendor.img  (578813952 bytes)
+#
 8b53c95cf370198a27a8ca37286bf89237dc7a8d7425f2848089b12440dfc1bc  boot.img
 30e14955ebf1352266dc2ff8067e68104607e750abb9d3b36582b8af909fcb58  boot_para.img
 68e71eb3b793b7617ed8e575e5a2d35152b090c86ea109bbc04b93ed481a4196  para.img
@@ -13,22 +21,15 @@ eb654fd8caaf2df15909a84bbec75de626b85d6a3d9ec60b5d81f15a0e9bd705  loader_ext1.im
 eb654fd8caaf2df15909a84bbec75de626b85d6a3d9ec60b5d81f15a0e9bd705  loader_ext2.img
 4820726f1450b9b60c4f2d919db225755c0e5b0048b975cd70aad2ab5730c103  preloader_a.img
 4820726f1450b9b60c4f2d919db225755c0e5b0048b975cd70aad2ab5730c103  preloader_b.img
-
-# Modem / coprocessor firmware
 84b8bf26e02536ab7e923b50f5e25ea93ea92da3b4bb7f011124f6532b69b71c  md1img.img
 c94926a481cd2207b4ecc7d08a0279fed561ad9c3e08af46ac855fcf9d49cbfa  md1dsp.img
 50b5cd3a299622858d921701955f8f7117abf473b6c090b8f4eefe21f5388f9e  mcupmfw.img
 9d5a216009070aecf6e8fbd4a2443fb386a87ec7780b7792ba0a94705b16ae55  spmfw.img
 080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e  gz1.img
 080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e  gz2.img
-
-# Large partitions
-c0da8eb8f90dc2be6361d51548f9914794d8062e920ab1bc5b692cb576278df7  vendor.img
-
-# system.img is split because GitHub caps release assets at 2 GiB.
-# Join with: copy /b system.img.001 + system.img.002 system.img
-5d48c0e591252830c5faf137829e3e32b7fb9765382fc97140f67529349ee605  system.img.001
-e78eecea5c7145cc6375f27dd2bec4d9b791fdbc4d67178b2eabefb2bdadc737  system.img.002
-
-# Joined system.img (2684354560 bytes) must be:
-42277bd3e9a5a6334b63fddd2eb15f12a8b752ff659e2cabd1ede7589a474114  system.img
+16edf277715f729e61ff79fbc0fba45e21707b8a76c064e51ebee22a9f105dec  vendor.img.gz
+b0ed3d64070cb2e04b00b00673486b9f5b5a5926dbea3448897eb8c0f11e267a  system.img.gz.001
+ce446da0afb0609c874f2bf7174cc30eead1b68891d2089e92efb451dcef5d58  system.img.gz.002
+bc65748028b194d3cd73a4abf2ef81f0743be049ca48345020301986f82f3826  system.img.gz.003
+251b3a4bcb06fe074d6bf55b54e113505a836f877cf66570b52256c2f209acd3  system.img.gz.004
+e7b14566be33f6805c8963d21e6830e9abf10df1847972caac625315ffc2cad6  system.img.gz.005

@@ -1,10 +1,15 @@
 # Full stock firmware dump — PBTAB100-2G4
 
-These are unmodified partition dumps from a **Precision Biometric PBTAB100-2G4** running the
-stock Android 9 firmware (`PPR1.180610.011`, build 2022-10-22, security patch 2022-10-05).
+Unmodified partition dumps from a **Precision Biometric PBTAB100-2G4** running the stock
+Android 9 firmware (`PPR1.180610.011`, build 2022-10-22, security patch 2022-10-05).
 
-They are published as **GitHub Release assets** (not repo files) because they total ~3.2 GiB.
-`system.img` is 2.5 GiB, above GitHub's 2 GiB per-file limit, so it is split into two parts.
+They are published as **GitHub Release assets** on the
+[`stock-20261204` release](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/stock-20261204),
+not as repo files, because they are large.
+
+To keep the download practical the two big ext4 images are **gzip-compressed**, and `system.img`
+is additionally **split into 200 MiB parts** (GitHub times out on very large single uploads).
+Everything else is a plain image.
 
 > ⚠️ **Read the warnings below before flashing anything.** Some partitions are device-unique and
 > are deliberately **not** published (see [What is not here](#what-is-not-here)).
@@ -12,6 +17,11 @@ They are published as **GitHub Release assets** (not repo files) because they to
 ---
 
 ## Assets
+
+All hashes are SHA-256. The canonical list is also in
+[`SHA256SUMS-stock.txt`](../SHA256SUMS-stock.txt).
+
+### Ready-to-flash partitions
 
 | File | Size (bytes) | SHA-256 |
 |---|---:|---|
@@ -33,54 +43,73 @@ They are published as **GitHub Release assets** (not repo files) because they to
 | `spmfw.img` | 1,048,576 | `9d5a216009070aecf6e8fbd4a2443fb386a87ec7780b7792ba0a94705b16ae55` |
 | `gz1.img` | 16,777,216 | `080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e` |
 | `gz2.img` | 16,777,216 | `080acf35a507ac9849cfcba47dc2ad83e01b75663a516279c8b9d243b719643e` |
-| `vendor.img` | 578,813,952 | `c0da8eb8f90dc2be6361d51548f9914794d8062e920ab1bc5b692cb576278df7` |
-| `system.img.001` | 1,342,177,280 | `5d48c0e591252830c5faf137829e3e32b7fb9765382fc97140f67529349ee605` |
-| `system.img.002` | 1,342,177,280 | `e78eecea5c7145cc6375f27dd2bec4d9b791fdbc4d67178b2eabefb2bdadc737` |
 
-After joining the two parts, `system.img` must be:
+### Compressed big images
+
+| File | Size (bytes) | SHA-256 | Extracts to |
+|---|---:|---|---|
+| `vendor.img.gz` | 86,213,091 | `16edf277715f729e61ff79fbc0fba45e21707b8a76c064e51ebee22a9f105dec` | `vendor.img` |
+| `system.img.gz.001` | 209,715,200 | `b0ed3d64070cb2e04b00b00673486b9f5b5a5926dbea3448897eb8c0f11e267a` | part 1/5 |
+| `system.img.gz.002` | 209,715,200 | `ce446da0afb0609c874f2bf7174cc30eead1b68891d2089e92efb451dcef5d58` | part 2/5 |
+| `system.img.gz.003` | 209,715,200 | `bc65748028b194d3cd73a4abf2ef81f0743be049ca48345020301986f82f3826` | part 3/5 |
+| `system.img.gz.004` | 209,715,200 | `251b3a4bcb06fe074d6bf55b54e113505a836f877cf66570b52256c2f209acd3` | part 4/5 |
+| `system.img.gz.005` | 91,684,944 | `e7b14566be33f6805c8963d21e6830e9abf10df1847972caac625315ffc2cad6` | part 5/5 |
+
+After joining all five parts and gunzipping, `system.img` must be:
 
 ```
 size   2684354560
 sha256 42277bd3e9a5a6334b63fddd2eb15f12a8b752ff659e2cabd1ede7589a474114
 ```
 
+After gunzipping `vendor.img.gz`, `vendor.img` must be:
+
+```
+size   578813952
+sha256 c0da8eb8f90dc2be6361d51548f9914794d8062e920ab1bc5b692cb576278df7
+```
+
 ---
 
-## Joining `system.img`
+## Rebuilding `system.img`
 
-**Windows**
+**Windows (CMD)**
 
 ```bat
-copy /b system.img.001 + system.img.002 system.img
+copy /b system.img.gz.001 + system.img.gz.002 + system.img.gz.003 + system.img.gz.004 + system.img.gz.005 system.img.gz
+gzip -d system.img.gz
+certutil -hashfile system.img SHA256
 ```
 
 **Linux / macOS**
 
 ```bash
-cat system.img.001 system.img.002 > system.img
-```
-
-**Either, with checksum verification**
-
-```bash
-python scripts/split_release.py join system.img
-```
-
-Then verify the full-image hash:
-
-```bat
-certutil -hashfile system.img SHA256
-```
-```bash
+cat system.img.gz.00* > system.img.gz
+gzip -d system.img.gz
 sha256sum system.img
 ```
+
+**7-Zip (any OS)**
+
+1. Join the parts first with `copy /b` (Windows) or `cat` (Unix).
+2. Right-click `system.img.gz` → **7-Zip → Extract** → `system.img`.
+
+**With the included script** (verifies each part's hash):
+
+```bash
+python scripts/split_release.py join system.img.gz
+gzip -d system.img.gz
+```
+
+> `split_release.py join` reads `system.img.gz.001…005` from the current folder and checks them
+> against a `parts.sha256` file if present.
 
 ---
 
 ## Restoring stock with mtkclient
 
-Put the tablet in BROM/preloader mode (powered off, plug USB with no buttons held), then from the
-mtkclient folder:
+Put the tablet in BROM/preloader mode (powered off, plug USB in with **no buttons held**), then
+from the mtkclient folder (after rebuilding `system.img` and `vendor.img`):
 
 ```bat
 python mtk.py w boot       boot.img
@@ -99,8 +128,17 @@ python mtk.py reset
 
 First boot of the stock ROM takes 5–10 minutes.
 
-> Leave `preloader`, `lk` and `tee` alone unless you are recovering a device that will not enter
-> BROM at all. A bad write to `preloader` can require opening the tablet and shorting test points.
+> Leave `preloader` and `tee` alone unless you are recovering a device that will not enter BROM
+> at all. A bad write to `preloader` can require opening the tablet and shorting test points.
+
+### Minimal “unbrick the boot” restore
+
+If the device only fails to boot because of a bad boot image (e.g. a Magisk patch):
+
+```bat
+python mtk.py w boot boot.img
+python mtk.py reset
+```
 
 ---
 
@@ -117,7 +155,7 @@ or be illegal:
 | `nvdata.img` | IMEI / radio calibration |
 | `nvcfg.img` | device configuration |
 | `persist.img` | sensor calibration, Wi-Fi MAC |
-| `protect1.img`, `protect2.img` | DRM/widevine keys |
+| `protect1.img`, `protect2.img` | DRM/Widevine keys |
 | `sec1.img` | device security data |
 | `seccfg.img` | bootloader lock state |
 | `proinfo.img` | product/serial info |
