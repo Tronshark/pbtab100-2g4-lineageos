@@ -12,6 +12,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 
 /**
@@ -68,11 +69,22 @@ public class SettingsActivity extends Activity {
         });
         root.addView(previewBtn);
 
+        addSection("Clock size");
+        addSizeSlider();
+
         addSection("Background color");
         addBgChoices();
 
         addSection("Clock style / color");
         addThemeChoices();
+
+        addSection("Accent color (AM/PM, date, colon)");
+        addAccentPicker();
+
+        addSection("Battery / charging");
+        addChoiceRow(new String[] { "Show below date", "Show at bottom", "Hidden" },
+                new String[] { Prefs.BATTERY_BELOW, Prefs.BATTERY_BOTTOM, Prefs.BATTERY_HIDDEN },
+                Prefs.KEY_BATTERY, Prefs.batteryMode(this));
 
         addSection("Time format");
         addChoiceRow(new String[] { "System default", "12-hour", "24-hour" },
@@ -176,8 +188,43 @@ public class SettingsActivity extends Activity {
         root.addView(row);
     }
 
+    private void addSizeSlider() {
+        final TextView label = new TextView(this);
+        final int current = Prefs.clockSize(this);
+        label.setText("Size: " + current + "%");
+        label.setTextColor(0xFFD5D8DD);
+        label.setTextSize(14f);
+        root.addView(label);
+
+        SeekBar sb = new SeekBar(this);
+        sb.setMax(Prefs.MAX_SIZE - Prefs.MIN_SIZE);
+        sb.setProgress(current - Prefs.MIN_SIZE);
+        sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                int v = Prefs.MIN_SIZE + progress;
+                label.setText("Size: " + v + "%");
+                if (fromUser) {
+                    Prefs.putInt(SettingsActivity.this, Prefs.KEY_CLOCK_SIZE, v);
+                    refreshPreview();
+                }
+            }
+            @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+            @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(6);
+        lp.bottomMargin = dp(4);
+        root.addView(sb, lp);
+
+        TextView hint = new TextView(this);
+        hint.setText("Slide to make the clock smaller or larger (portrait and landscape).");
+        hint.setTextColor(0xFF8A8F98);
+        hint.setTextSize(12f);
+        root.addView(hint);
+    }
+
     private void addThemeChoices() {
-        int currentBg = Prefs.bgColor(this);
         String current = Prefs.theme(this);
         // two rows of 3
         LinearLayout row = null;
@@ -229,6 +276,125 @@ public class SettingsActivity extends Activity {
             });
             row.addView(card);
         }
+    }
+
+    private void addAccentPicker() {
+        final boolean enabled = Prefs.accentEnabled(this);
+        final int color = Prefs.accentColor(this);
+
+        final TextView swatch = new TextView(this);
+        swatch.setText(enabled ? "  Accent: ON  " : "  Accent: OFF (default)  ");
+        swatch.setTextSize(14f);
+        swatch.setPadding(dp(12), dp(10), dp(12), dp(10));
+        swatch.setTextColor(isLight(color) ? 0xFF222222 : 0xFFF2F2F2);
+        GradientDrawable sd = new GradientDrawable();
+        sd.setColor(enabled ? color : 0xFF2A2D33);
+        sd.setCornerRadius(dp(10));
+        sd.setStroke(dp(1), 0xFF55585E);
+        swatch.setBackground(sd);
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slp.bottomMargin = dp(8);
+        root.addView(swatch, slp);
+
+        final Button toggle = makeActionButton(enabled ? "Disable custom accent (use default)" : "Enable custom accent color");
+        root.addView(toggle);
+
+        final LinearLayout sliders = new LinearLayout(this);
+        sliders.setOrientation(LinearLayout.VERTICAL);
+        sliders.setVisibility(enabled ? View.VISIBLE : View.GONE);
+        root.addView(sliders);
+
+        toggle.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean now = !Prefs.accentEnabled(SettingsActivity.this);
+                Prefs.putBoolean(SettingsActivity.this, Prefs.KEY_ACCENT_ENABLED, now);
+                refreshPreview();
+                rebuild();
+            }
+        });
+
+        final TextView hex = new TextView(this);
+        hex.setTextColor(0xFFBFC5CE);
+        hex.setTextSize(13f);
+        sliders.addView(hex);
+
+        final int[] rgb = new int[] { Color.red(color), Color.green(color), Color.blue(color) };
+        final String[] names = new String[] { "Red", "Green", "Blue" };
+        for (int i = 0; i < 3; i++) {
+            final int idx = i;
+            final TextView lab = new TextView(this);
+            lab.setText(names[i] + ": " + rgb[i]);
+            lab.setTextColor(0xFFD5D8DD);
+            lab.setTextSize(13f);
+            LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            llp.topMargin = dp(6);
+            sliders.addView(lab, llp);
+
+            SeekBar sb = new SeekBar(this);
+            sb.setMax(255);
+            sb.setProgress(rgb[i]);
+            sb.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                    rgb[idx] = progress;
+                    lab.setText(names[idx] + ": " + progress);
+                    int c = Color.rgb(rgb[0], rgb[1], rgb[2]);
+                    hex.setText(String.format("#%06X", (0xFFFFFF & c)));
+                    swatch.setText("  Accent: ON  ");
+                    swatch.setTextColor(isLight(c) ? 0xFF222222 : 0xFFF2F2F2);
+                    GradientDrawable gd = (GradientDrawable) swatch.getBackground();
+                    gd.setColor(c);
+                    if (fromUser) {
+                        Prefs.putInt(SettingsActivity.this, Prefs.KEY_ACCENT, c);
+                        Prefs.putBoolean(SettingsActivity.this, Prefs.KEY_ACCENT_ENABLED, true);
+                        refreshPreview();
+                    }
+                }
+                @Override public void onStartTrackingTouch(SeekBar seekBar) {}
+                @Override public void onStopTrackingTouch(SeekBar seekBar) {}
+            });
+            sliders.addView(sb);
+        }
+        hex.setText(String.format("#%06X", (0xFFFFFF & Color.rgb(rgb[0], rgb[1], rgb[2]))));
+
+        // Preset accent swatches
+        TextView presetLabel = new TextView(this);
+        presetLabel.setText("Quick presets:");
+        presetLabel.setTextColor(0xFF8A8F98);
+        presetLabel.setTextSize(12f);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        plp.topMargin = dp(10);
+        sliders.addView(presetLabel, plp);
+
+        LinearLayout prow = new LinearLayout(this);
+        prow.setOrientation(LinearLayout.HORIZONTAL);
+        final int[] presets = new int[] { 0xFF7FC6FF, 0xFFFFB74D, 0xFF81C784, 0xFFFF8A80, 0xFFCE93D8, 0xFFFFFFFF, 0xFFB0BEC5 };
+        for (int i = 0; i < presets.length; i++) {
+            final int pc = presets[i];
+            TextView p = new TextView(this);
+            p.setText("   ");
+            GradientDrawable pd = new GradientDrawable();
+            pd.setColor(pc);
+            pd.setCornerRadius(dp(14));
+            pd.setStroke(dp(1), 0xFF666666);
+            p.setBackground(pd);
+            p.setPadding(dp(10), dp(10), dp(10), dp(10));
+            LinearLayout.LayoutParams lp2 = new LinearLayout.LayoutParams(dp(34), dp(34));
+            lp2.setMargins(dp(4), dp(6), dp(4), 0);
+            p.setLayoutParams(lp2);
+            p.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    Prefs.putInt(SettingsActivity.this, Prefs.KEY_ACCENT, pc);
+                    Prefs.putBoolean(SettingsActivity.this, Prefs.KEY_ACCENT_ENABLED, true);
+                    refreshPreview();
+                    rebuild();
+                }
+            });
+            prow.addView(p);
+        }
+        sliders.addView(prow);
     }
 
     private void addChoiceRow(String[] labels, final String[] values, final String key, String current) {

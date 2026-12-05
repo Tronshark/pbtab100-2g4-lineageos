@@ -16,6 +16,18 @@ public final class Prefs {
     public static final String KEY_THEME = "card_theme";
     public static final String KEY_TIME_FORMAT = "time_format";
     public static final String KEY_DATE_FORMAT = "date_format";
+    public static final String KEY_CLOCK_SIZE = "clock_size";          // percent, 100 default
+    public static final String KEY_BATTERY = "battery_mode";           // below|bottom|hidden
+    public static final String KEY_ACCENT = "accent_color";            // int color, 0 = default
+    public static final String KEY_ACCENT_ENABLED = "accent_enabled";  // bool
+
+    public static final int DEFAULT_SIZE = 100;
+    public static final int MIN_SIZE = 60;
+    public static final int MAX_SIZE = 160;
+
+    public static final String BATTERY_BELOW = "below";
+    public static final String BATTERY_BOTTOM = "bottom";
+    public static final String BATTERY_HIDDEN = "hidden";
 
     // Time format values
     public static final String TIME_SYSTEM = "system";
@@ -63,12 +75,35 @@ public final class Prefs {
         return sp(c).getString(KEY_DATE_FORMAT, DATE_SYSTEM);
     }
 
+    public static int clockSize(Context c) {
+        int v = sp(c).getInt(KEY_CLOCK_SIZE, DEFAULT_SIZE);
+        if (v < MIN_SIZE) return MIN_SIZE;
+        if (v > MAX_SIZE) return MAX_SIZE;
+        return v;
+    }
+
+    public static String batteryMode(Context c) {
+        return sp(c).getString(KEY_BATTERY, BATTERY_BELOW);
+    }
+
+    public static boolean accentEnabled(Context c) {
+        return sp(c).getBoolean(KEY_ACCENT_ENABLED, false);
+    }
+
+    public static int accentColor(Context c) {
+        return sp(c).getInt(KEY_ACCENT, 0xFF7FC6FF);
+    }
+
     public static void putInt(Context c, String key, int value) {
         sp(c).edit().putInt(key, value).apply();
     }
 
     public static void putString(Context c, String key, String value) {
         sp(c).edit().putString(key, value).apply();
+    }
+
+    public static void putBoolean(Context c, String key, boolean value) {
+        sp(c).edit().putBoolean(key, value).apply();
     }
 
     public static final class Theme {

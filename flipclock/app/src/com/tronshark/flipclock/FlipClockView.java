@@ -73,6 +73,10 @@ public class FlipClockView extends View {
     private Prefs.Theme theme = Prefs.THEMES[0];
     private String timeFormatPref = Prefs.TIME_SYSTEM;
     private String dateFormatPref = Prefs.DATE_SYSTEM;
+    private int clockSizePct = Prefs.DEFAULT_SIZE;
+    private String batteryMode = Prefs.BATTERY_BELOW;
+    private boolean accentEnabled = false;
+    private int accentColor = 0xFF7FC6FF;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -113,6 +117,10 @@ public class FlipClockView extends View {
         theme = Prefs.themeFor(c);
         timeFormatPref = Prefs.timeFormat(c);
         dateFormatPref = Prefs.dateFormat(c);
+        clockSizePct = Prefs.clockSize(c);
+        batteryMode = Prefs.batteryMode(c);
+        accentEnabled = Prefs.accentEnabled(c);
+        accentColor = Prefs.accentColor(c);
         dateFmt = null;
         dateFmtKey = null;
         setBackgroundColor(bg);
@@ -161,9 +169,11 @@ public class FlipClockView extends View {
         boolean lightBg = isLightColor(bg);
         int muted = lightBg ? 0xFF6A6E74 : 0xFF7A7F87;
         int muted2 = lightBg ? 0xFF7A7E84 : 0xFF6C7179;
-        colonPaint.setColor(muted2);
-        ampmPaint.setColor(muted);
-        datePaint.setColor(muted);
+        int accent = accentEnabled ? accentColor : muted;
+        int accent2 = accentEnabled ? accentColor : muted2;
+        colonPaint.setColor(accent2);
+        ampmPaint.setColor(accent);
+        datePaint.setColor(accent);
         battTextPaint.setColor(muted2);
         battOutlinePaint.setColor(muted2);
         battNubPaint.setColor(muted2);
@@ -303,7 +313,7 @@ public class FlipClockView extends View {
         if (landscape) {
             // The clock is cardW * (4 + 2*0.10 + 0.46) wide.
             float widthFactor = 4f + 2f * 0.10f + 0.46f;
-            cardW = Math.min(W * 0.94f / widthFactor, H * 0.50f / 1.42f);
+            cardW = Math.min(W * 0.94f / widthFactor, H * 0.50f / 1.42f) * (clockSizePct / 100f);
             cardH = cardW * 1.42f;
             pairGap = cardW * 0.10f;
             colonSpace = cardW * 0.46f;
@@ -318,18 +328,27 @@ public class FlipClockView extends View {
             boolean showDate = !Prefs.DATE_NONE.equals(dateFormatPref);
             float dateH = showDate ? dateSize * 1.25f : 0f;
             float gapDate = showDate ? cardH * 0.20f : cardH * 0.12f;
-            float gapBatt = cardH * 0.14f;
-            float battH = cardH * 0.135f;
-            float blockH = ampmSpace + cardH + gapDate + dateH + gapBatt + battH;
+            boolean showBattery = !Prefs.BATTERY_HIDDEN.equals(batteryMode);
+            boolean batteryBottom = Prefs.BATTERY_BOTTOM.equals(batteryMode);
+            float battH = showBattery ? cardH * 0.135f : 0f;
+            float gapBatt = (showBattery && !batteryBottom) ? cardH * 0.14f : 0f;
+            float blockH = ampmSpace + cardH + gapDate + dateH + gapBatt
+                    + ((showBattery && !batteryBottom) ? battH : 0f);
             float blockTop = (H - blockH) / 2f;
 
             top = blockTop + ampmSpace;
-            dateY = top + cardH + gapDate + dateH * 0.80f;
-            batteryY = top + cardH + gapDate + dateH + gapBatt + battH / 2f;
+            dateY = top + cardH + gapDate + (dateH > 0 ? dateH * 0.80f : 0f);
+            if (!showBattery) {
+                batteryY = -1f;
+            } else if (batteryBottom) {
+                batteryY = H - Math.max(dp(14f), H * 0.06f);
+            } else {
+                batteryY = top + cardH + gapDate + dateH + gapBatt + battH / 2f;
+            }
         } else {
             // Stacked: hours row on top, minutes row below.
             // Larger cards so the clock fills the portrait screen.
-            cardW = Math.min(W * 0.40f, H * 0.165f);
+            cardW = Math.min(W * 0.44f, H * 0.185f) * (clockSizePct / 100f);
             cardH = cardW * 1.42f;
             pairGap = cardW * 0.10f;
             colonSpace = 0f;
@@ -344,16 +363,25 @@ public class FlipClockView extends View {
             boolean showDate = !Prefs.DATE_NONE.equals(dateFormatPref);
             float dateH = showDate ? dateSize * 1.25f : 0f;
             float gapDate = showDate ? cardH * 0.18f : cardH * 0.10f;
-            float gapBatt = cardH * 0.10f;
-            float battH = cardH * 0.11f;
-            float blockH = cardH + rowGap + cardH + ampmSpace + gapDate + dateH + gapBatt + battH;
+            boolean showBattery = !Prefs.BATTERY_HIDDEN.equals(batteryMode);
+            boolean batteryBottom = Prefs.BATTERY_BOTTOM.equals(batteryMode);
+            float battH = showBattery ? cardH * 0.11f : 0f;
+            float gapBatt = (showBattery && !batteryBottom) ? cardH * 0.10f : 0f;
+            float blockH = cardH + rowGap + cardH + ampmSpace + gapDate + dateH + gapBatt
+                    + ((showBattery && !batteryBottom) ? battH : 0f);
             float blockTop = Math.max(H * 0.04f, (H - blockH) / 2f);
 
             top = blockTop;
             float bottomTop = top + cardH + rowGap;
             // AM/PM sits just below the minutes row.
             dateY = bottomTop + cardH + ampmSpace + gapDate + (dateH > 0 ? dateH * 0.80f : 0f);
-            batteryY = bottomTop + cardH + ampmSpace + gapDate + dateH + gapBatt + battH / 2f;
+            if (!showBattery) {
+                batteryY = -1f;
+            } else if (batteryBottom) {
+                batteryY = H - Math.max(dp(18f), H * 0.04f);
+            } else {
+                batteryY = bottomTop + cardH + ampmSpace + gapDate + dateH + gapBatt + battH / 2f;
+            }
         }
 
         float digitSize = cardH * 0.72f;
@@ -449,7 +477,9 @@ public class FlipClockView extends View {
         datePaint.setTextSize(cardH * 0.17f);
         canvas.drawText(dateStr, W / 2f, dateY, datePaint);
 
-        drawBattery(canvas, W, batteryY, cardH);
+        if (batteryY >= 0 && !Prefs.BATTERY_HIDDEN.equals(batteryMode)) {
+            drawBattery(canvas, W, batteryY, cardH);
+        }
 
         if (animating) postInvalidateOnAnimation();
     }
@@ -504,6 +534,10 @@ public class FlipClockView extends View {
 
     private static int clamp(int v) {
         return Math.max(0, Math.min(255, v));
+    }
+
+    private float dp(float v) {
+        return v * getResources().getDisplayMetrics().density;
     }
 
     private void drawBattery(Canvas c, float W, float y, float cardH) {
