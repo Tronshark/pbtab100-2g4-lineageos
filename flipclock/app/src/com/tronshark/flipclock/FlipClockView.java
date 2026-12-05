@@ -65,7 +65,14 @@ public class FlipClockView extends View {
 
     private String dateStr = "";
     private SimpleDateFormat dateFmt;
+    private String dateFmtKey = null;
     private final StringBuilder sb = new StringBuilder(8);
+
+    // Theme / prefs
+    private int bg = Prefs.DEFAULT_BG;
+    private Prefs.Theme theme = Prefs.THEMES[0];
+    private String timeFormatPref = Prefs.TIME_SYSTEM;
+    private String dateFormatPref = Prefs.DATE_SYSTEM;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -95,19 +102,28 @@ public class FlipClockView extends View {
 
     public FlipClockView(Context context) {
         super(context);
-        setBackgroundColor(Color.BLACK);
-        is24h = DateFormat.is24HourFormat(context);
+        reloadPrefs();
         buildPaints();
+        applyTheme();
+    }
+
+    public void reloadPrefs() {
+        Context c = getContext();
+        bg = Prefs.bgColor(c);
+        theme = Prefs.themeFor(c);
+        timeFormatPref = Prefs.timeFormat(c);
+        dateFormatPref = Prefs.dateFormat(c);
+        dateFmt = null;
+        dateFmtKey = null;
+        setBackgroundColor(bg);
+        applyTheme();
+        invalidate();
     }
 
     private void buildPaints() {
         cardPaint.setStyle(Paint.Style.FILL);
 
         outlinePaint.setStyle(Paint.Style.STROKE);
-        outlinePaint.setColor(0xFF2C2C2E);
-
-        seamPaint.setColor(0xFF060607);
-        seamHiPaint.setColor(0xFF2E2E31);
 
         Typeface tf = Typeface.create("sans-serif-black", Typeface.NORMAL);
         if (tf == null || tf.equals(Typeface.DEFAULT)) {
@@ -115,41 +131,59 @@ public class FlipClockView extends View {
         }
         digitPaint.setTypeface(tf);
         digitPaint.setTextAlign(Paint.Align.CENTER);
-        digitPaint.setColor(0xFFF5F5F7);
 
         flapPaint.setTypeface(tf);
         flapPaint.setTextAlign(Paint.Align.CENTER);
 
-        colonPaint.setColor(0xFF6E727A);
-
         ampmPaint.setTextAlign(Paint.Align.CENTER);
-        ampmPaint.setTypeface(Typeface.create("sans-serif", Typeface.BOLD));
-        ampmPaint.setColor(0xFF9AA0AA);
+        ampmPaint.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
 
         datePaint.setTextAlign(Paint.Align.CENTER);
-        datePaint.setColor(0xFFB9BDC6);
-        datePaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        datePaint.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
 
         battTextPaint.setTextAlign(Paint.Align.LEFT);
-        battTextPaint.setColor(0xFFB9BDC6);
         battTextPaint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
 
         battOutlinePaint.setStyle(Paint.Style.STROKE);
-        battOutlinePaint.setColor(0xFF9AA0AA);
-
         battFillPaint.setStyle(Paint.Style.FILL);
-        battFillPaint.setColor(0xFFE8EBF0);
-
         battNubPaint.setStyle(Paint.Style.FILL);
-        battNubPaint.setColor(0xFF9AA0AA);
-
         boltPaint.setStyle(Paint.Style.FILL);
-        boltPaint.setColor(0xFF0B0B0C);
+    }
+
+    private void applyTheme() {
+        Prefs.Theme t = theme;
+        outlinePaint.setColor(t.outline);
+        seamPaint.setColor(t.seam);
+        seamHiPaint.setColor(t.seamHi);
+        digitPaint.setColor(t.digit);
+
+        // Muted secondary colors so battery/charging is not eye-catching.
+        boolean lightBg = isLightColor(bg);
+        int muted = lightBg ? 0xFF6A6E74 : 0xFF7A7F87;
+        int muted2 = lightBg ? 0xFF7A7E84 : 0xFF6C7179;
+        colonPaint.setColor(muted2);
+        ampmPaint.setColor(muted);
+        datePaint.setColor(muted);
+        battTextPaint.setColor(muted2);
+        battOutlinePaint.setColor(muted2);
+        battNubPaint.setColor(muted2);
+        // subtle fill; charging uses a muted green (not neon)
+        battFillPaint.setColor(muted);
+        boltPaint.setColor(bg);
+    }
+
+    private static boolean isLightColor(int c) {
+        int r = Color.red(c);
+        int g = Color.green(c);
+        int b = Color.blue(c);
+        // perceived luminance
+        return (r * 299 + g * 587 + b * 114) / 1000 >= 140;
     }
 
     public void start() {
         if (running) return;
         running = true;
+        reloadPrefs();
         if (!receiverRegistered) {
             Intent sticky = getContext().registerReceiver(
                     battReceiver, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
@@ -175,7 +209,14 @@ public class FlipClockView extends View {
         Calendar c = Calendar.getInstance();
         int hour = c.get(Calendar.HOUR_OF_DAY);
         int min = c.get(Calendar.MINUTE);
-        is24h = DateFormat.is24HourFormat(getContext());
+
+        if (Prefs.TIME_24.equals(timeFormatPref)) {
+            is24h = true;
+        } else if (Prefs.TIME_12.equals(timeFormatPref)) {
+            is24h = false;
+        } else {
+            is24h = DateFormat.is24HourFormat(getContext());
+        }
         pm = hour >= 12;
 
         int hh;
@@ -200,12 +241,40 @@ public class FlipClockView extends View {
         }
         initialized = true;
 
-        if (dateFmt == null) {
-            Locale loc = Locale.getDefault();
-            String pattern = DateFormat.getBestDateTimePattern(loc, "EEEEdMMMMyyyy");
-            dateFmt = new SimpleDateFormat(pattern, loc);
+        String fmtKey = dateFormatPref + "|" + Locale.getDefault();
+        if (dateFmt == null || !fmtKey.equals(dateFmtKey)) {
+            dateFmt = buildDateFormat();
+            dateFmtKey = fmtKey;
         }
-        dateStr = dateFmt.format(c.getTime());
+        if (dateFmt == null) {
+            dateStr = "";
+        } else {
+            dateStr = dateFmt.format(c.getTime());
+        }
+    }
+
+    private SimpleDateFormat buildDateFormat() {
+        Locale loc = Locale.getDefault();
+        String pref = dateFormatPref;
+        if (Prefs.DATE_NONE.equals(pref)) {
+            return null;
+        }
+        String pattern;
+        if (Prefs.DATE_SHORT.equals(pref)) {
+            pattern = DateFormat.getBestDateTimePattern(loc, "EEEMMMd");
+        } else if (Prefs.DATE_LONG.equals(pref)) {
+            pattern = DateFormat.getBestDateTimePattern(loc, "EEEEMMMMdyyyy");
+        } else if (Prefs.DATE_MEDIUM.equals(pref)) {
+            pattern = DateFormat.getBestDateTimePattern(loc, "MMMdyyyy");
+        } else if (Prefs.DATE_NUMERIC.equals(pref)) {
+            pattern = DateFormat.getBestDateTimePattern(loc, "yyyyMMdd");
+        } else if (Prefs.DATE_ISO.equals(pref)) {
+            pattern = "yyyy-MM-dd";
+        } else {
+            // system/default
+            pattern = DateFormat.getBestDateTimePattern(loc, "EEEEMMMMdyyyy");
+        }
+        return new SimpleDateFormat(pattern, loc);
     }
 
     @Override
@@ -246,8 +315,9 @@ public class FlipClockView extends View {
             // Reserve space for AM/PM so it cannot be clipped at the top.
             float ampmSpace = is24h ? 0f : cardH * 0.14f;
             float dateSize = cardH * 0.17f;
-            float dateH = dateSize * 1.25f;
-            float gapDate = cardH * 0.20f;
+            boolean showDate = !Prefs.DATE_NONE.equals(dateFormatPref);
+            float dateH = showDate ? dateSize * 1.25f : 0f;
+            float gapDate = showDate ? cardH * 0.20f : cardH * 0.12f;
             float gapBatt = cardH * 0.14f;
             float battH = cardH * 0.135f;
             float blockH = ampmSpace + cardH + gapDate + dateH + gapBatt + battH;
@@ -258,10 +328,8 @@ public class FlipClockView extends View {
             batteryY = top + cardH + gapDate + dateH + gapBatt + battH / 2f;
         } else {
             // Stacked: hours row on top, minutes row below.
-            pairGap = 0f; // set after cardW is known
-            // Two cards across: width = 2*cardW + pairGap.
-            // Two rows: height = ampmSpace + cardH + rowGap + cardH + date/batt.
-            cardW = Math.min(W * 0.30f, H * 0.145f);
+            // Larger cards so the clock fills the portrait screen.
+            cardW = Math.min(W * 0.40f, H * 0.165f);
             cardH = cardW * 1.42f;
             pairGap = cardW * 0.10f;
             colonSpace = 0f;
@@ -271,19 +339,21 @@ public class FlipClockView extends View {
             radius = cardW * 0.14f;
             rowGap = cardH * 0.10f;
 
-            float ampmSpace = is24h ? 0f : cardH * 0.22f;
-            float dateSize = cardH * 0.17f;
-            float dateH = dateSize * 1.25f;
-            float gapDate = cardH * 0.22f;
-            float gapBatt = cardH * 0.14f;
-            float battH = cardH * 0.135f;
-            float blockH = ampmSpace + cardH + rowGap + cardH + gapDate + dateH + gapBatt + battH;
-            float blockTop = (H - blockH) / 2f;
+            float ampmSpace = is24h ? 0f : cardH * 0.20f;
+            float dateSize = cardH * 0.14f;
+            boolean showDate = !Prefs.DATE_NONE.equals(dateFormatPref);
+            float dateH = showDate ? dateSize * 1.25f : 0f;
+            float gapDate = showDate ? cardH * 0.18f : cardH * 0.10f;
+            float gapBatt = cardH * 0.10f;
+            float battH = cardH * 0.11f;
+            float blockH = cardH + rowGap + cardH + ampmSpace + gapDate + dateH + gapBatt + battH;
+            float blockTop = Math.max(H * 0.04f, (H - blockH) / 2f);
 
-            top = blockTop + ampmSpace;
+            top = blockTop;
             float bottomTop = top + cardH + rowGap;
-            dateY = bottomTop + cardH + gapDate + dateH * 0.80f;
-            batteryY = bottomTop + cardH + gapDate + dateH + gapBatt + battH / 2f;
+            // AM/PM sits just below the minutes row.
+            dateY = bottomTop + cardH + ampmSpace + gapDate + (dateH > 0 ? dateH * 0.80f : 0f);
+            batteryY = bottomTop + cardH + ampmSpace + gapDate + dateH + gapBatt + battH / 2f;
         }
 
         float digitSize = cardH * 0.72f;
@@ -367,9 +437,11 @@ public class FlipClockView extends View {
                 canvas.drawText(pm ? "PM" : "AM", colonCX, top - cardH * 0.10f, ampmPaint);
             }
         } else {
+            // AM/PM below the minutes (bottom) row.
             if (!is24h) {
-                ampmPaint.setTextSize(cardH * 0.16f);
-                float ampmY = top - cardH * 0.08f;
+                float bottomTop = top + cardH + rowGap;
+                ampmPaint.setTextSize(cardH * 0.14f);
+                float ampmY = bottomTop + cardH + cardH * 0.16f;
                 canvas.drawText(pm ? "PM" : "AM", x0 + hhBlock / 2f, ampmY, ampmPaint);
             }
         }
@@ -390,7 +462,7 @@ public class FlipClockView extends View {
 
     private void drawCardBase(Canvas c, RectF card, float radius) {
         LinearGradient g = new LinearGradient(card.left, card.top, card.left, card.bottom,
-                0xFF26262A, 0xFF161618, Shader.TileMode.CLAMP);
+                theme.cardTop, theme.cardBottom, Shader.TileMode.CLAMP);
         cardPaint.setShader(g);
         c.drawRoundRect(card, radius, radius, cardPaint);
         cardPaint.setShader(null);
@@ -410,8 +482,13 @@ public class FlipClockView extends View {
     private void drawFlap(Canvas c, int digit, float cx, float baseline, RectF card, boolean top, float s) {
         s = Math.max(0.02f, Math.min(1f, s));
         float seamY = card.centerY();
-        int v = (int) (90 + 150 * s);
-        flapPaint.setColor(Color.rgb(v, v, v));
+        // Dim the digit slightly as it rotates away/toward the viewer.
+        int dc = theme.digit;
+        float dim = 0.55f + 0.45f * s;
+        flapPaint.setColor(Color.rgb(
+                clamp((int) (Color.red(dc) * dim)),
+                clamp((int) (Color.green(dc) * dim)),
+                clamp((int) (Color.blue(dc) * dim))));
         c.save();
         if (top) {
             c.clipRect(card.left, card.top, card.right, seamY);
@@ -425,33 +502,45 @@ public class FlipClockView extends View {
         c.restore();
     }
 
+    private static int clamp(int v) {
+        return Math.max(0, Math.min(255, v));
+    }
+
     private void drawBattery(Canvas c, float W, float y, float cardH) {
         if (batteryPct < 0) return;
 
-        float bw = cardH * 0.24f;
-        float bh = cardH * 0.135f;
-        float gap = bh * 0.30f;
+        // Deliberately small and muted so it doesn't compete with the clock.
+        float bw = cardH * 0.18f;
+        float bh = cardH * 0.10f;
+        float gap = bh * 0.35f;
         float nubW = bw * 0.10f;
         float nubH = bh * 0.42f;
 
-        String txt = batteryPct + "%" + (charging ? "  Charging" : "");
-        battTextPaint.setTextSize(cardH * 0.15f);
+        String txt = batteryPct + "%" + (charging ? " charging" : "");
+        battTextPaint.setTextSize(cardH * 0.105f);
         float tw = battTextPaint.measureText(txt);
         float groupW = bw + nubW + gap + tw;
         float gx = (W - groupW) / 2f;
         float top = y - bh / 2f;
 
+        boolean lightBg = isLightColor(bg);
+        int muted = lightBg ? 0xFF7A7E84 : 0xFF5E636B;
+        int mutedFill = lightBg ? 0xFF8A8E94 : 0xFF6A6F77;
+        int mutedCharge = lightBg ? 0xFF6E9A72 : 0xFF5F8A63; // desaturated green
+
+        battOutlinePaint.setColor(muted);
+        battNubPaint.setColor(muted);
         RectF body = new RectF(gx, top, gx + bw, top + bh);
         float r = bh * 0.22f;
-        battOutlinePaint.setStrokeWidth(Math.max(2f, bh * 0.08f));
+        battOutlinePaint.setStrokeWidth(Math.max(1.5f, bh * 0.07f));
         c.drawRoundRect(body, r, r, battOutlinePaint);
 
         c.drawRoundRect(new RectF(body.right, y - nubH / 2f, body.right + nubW, y + nubH / 2f),
                 nubW * 0.4f, nubW * 0.4f, battNubPaint);
 
-        float pad = bh * 0.16f;
+        float pad = bh * 0.18f;
         float innerW = (bw - 2f * pad) * Math.max(0, Math.min(100, batteryPct)) / 100f;
-        battFillPaint.setColor(charging ? 0xFF34C759 : 0xFFE8EBF0);
+        battFillPaint.setColor(charging ? mutedCharge : mutedFill);
         if (innerW > 0.5f) {
             c.drawRoundRect(new RectF(body.left + pad, top + pad,
                             body.left + pad + innerW, body.bottom - pad),
@@ -459,10 +548,11 @@ public class FlipClockView extends View {
         }
 
         if (charging) {
-            drawBolt(c, body.centerX(), y, bh * 0.62f);
+            boltPaint.setColor(bg);
+            drawBolt(c, body.centerX(), y, bh * 0.56f);
         }
 
-        battTextPaint.setColor(charging ? 0xFF7CE38B : 0xFFB9BDC6);
+        battTextPaint.setColor(muted);
         Paint.FontMetrics fm = battTextPaint.getFontMetrics();
         float ty = y - (fm.ascent + fm.descent) / 2f;
         c.drawText(txt, body.right + nubW + gap, ty, battTextPaint);
