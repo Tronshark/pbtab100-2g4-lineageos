@@ -31,6 +31,28 @@ public final class Prefs {
     public static final String BATTERY_BOTTOM = "bottom";
     public static final String BATTERY_HIDDEN = "hidden";
 
+    // Object layout (widget-style editor)
+    public static final String OBJ_CLOCK = "clock";
+    public static final String OBJ_H1 = "h1";
+    public static final String OBJ_H2 = "h2";
+    public static final String OBJ_M1 = "m1";
+    public static final String OBJ_M2 = "m2";
+    public static final String OBJ_AMPM = "ampm";
+    public static final String OBJ_DATE = "date";
+    public static final String OBJ_BATTERY = "battery";
+    // Movable objects on screen (clock is a single box containing H1/H2/M1/M2)
+    public static final String[] OBJECTS = new String[]{OBJ_CLOCK,OBJ_AMPM,OBJ_DATE,OBJ_BATTERY};
+    public static final String[] OBJECT_LABELS = new String[]{"Clock","AM/PM","Date","Battery"};
+    public static final String[] DIGITS = new String[]{OBJ_H1,OBJ_H2,OBJ_M1,OBJ_M2};
+
+    public static final String KEY_BG_TYPE = "bg_type"; // color|photo|video
+    public static final String KEY_BG_PHOTO = "bg_photo";
+    public static final String KEY_BG_VIDEO = "bg_video";
+    public static final String BG_COLOR = "color";
+    public static final String BG_PHOTO = "photo";
+    public static final String BG_VIDEO = "video";
+
+
     // Time format values
     public static final String TIME_SYSTEM = "system";
     public static final String TIME_12 = "12";
@@ -125,6 +147,56 @@ public final class Prefs {
 
     public static void putBoolean(Context c, String key, boolean value) {
         sp(c).edit().putBoolean(key, value).apply();
+    }
+
+    private static String ok(String obj, boolean land, String prop) { return (land?"l_":"p_") + obj + "_" + prop; }
+    public static boolean objVisible(Context c, String obj, boolean land) { return sp(c).getBoolean(ok(obj,land,"v"), true); }
+    public static int objX(Context c, String obj, boolean land) { return sp(c).getInt(ok(obj,land,"x"), defX(obj,land)); }
+    public static int objY(Context c, String obj, boolean land) { return sp(c).getInt(ok(obj,land,"y"), defY(obj,land)); }
+    public static int objSize(Context c, String obj, boolean land) { return sp(c).getInt(ok(obj,land,"s"), defS(obj,land)); }
+    public static int objColor(Context c, String obj, boolean land) { return sp(c).getInt(ok(obj,land,"c"), defC(obj)); }
+    public static String objPhoto(Context c, String obj, boolean land) { return sp(c).getString(ok(obj,land,"photo"), ""); }
+    public static void setObjVisible(Context c, String obj, boolean land, boolean v){ sp(c).edit().putBoolean(ok(obj,land,"v"),v).apply(); }
+    public static void setObjX(Context c, String obj, boolean land, int v){ sp(c).edit().putInt(ok(obj,land,"x"),clamp(v,0,100)).apply(); }
+    public static void setObjY(Context c, String obj, boolean land, int v){ sp(c).edit().putInt(ok(obj,land,"y"),clamp(v,0,100)).apply(); }
+    public static void setObjSize(Context c, String obj, boolean land, int v){ sp(c).edit().putInt(ok(obj,land,"s"),clamp(v,20,220)).apply(); }
+    public static void setObjColor(Context c, String obj, boolean land, int v){ sp(c).edit().putInt(ok(obj,land,"c"),v).apply(); }
+    public static void setObjPhoto(Context c, String obj, boolean land, String v){ sp(c).edit().putString(ok(obj,land,"photo"),v).apply(); }
+    public static void resetObj(Context c, String obj, boolean land){
+        SharedPreferences.Editor e = sp(c).edit();
+        e.remove(ok(obj,land,"v")); e.remove(ok(obj,land,"x")); e.remove(ok(obj,land,"y")); e.remove(ok(obj,land,"s")); e.remove(ok(obj,land,"c")); e.remove(ok(obj,land,"photo")); e.apply();
+    }
+    public static String bgType(Context c){ return sp(c).getString(KEY_BG_TYPE, BG_COLOR); }
+    public static String bgPhoto(Context c){ return sp(c).getString(KEY_BG_PHOTO, ""); }
+    public static String bgVideo(Context c){ return sp(c).getString(KEY_BG_VIDEO, ""); }
+    public static void setBgType(Context c,String v){ sp(c).edit().putString(KEY_BG_TYPE,v).apply(); }
+    public static void setBgPhoto(Context c,String v){ sp(c).edit().putString(KEY_BG_PHOTO,v).apply(); }
+    public static void setBgVideo(Context c,String v){ sp(c).edit().putString(KEY_BG_VIDEO,v).apply(); }
+
+    private static int clamp(int v,int min,int max){ return Math.max(min, Math.min(max,v)); }
+    private static int defS(String obj, boolean land){ if (OBJ_AMPM.equals(obj)) return 30; if (OBJ_DATE.equals(obj)) return 28; if (OBJ_BATTERY.equals(obj)) return 22; return 100; }
+    private static int defC(String obj){ if (OBJ_DATE.equals(obj)||OBJ_AMPM.equals(obj)||OBJ_BATTERY.equals(obj)) return 0xFFB0B6BF; return 0xFFF2F2F2; }
+    private static int defX(String obj, boolean land){
+        if (!land){
+            if (OBJ_H1.equals(obj)) return 30; if (OBJ_H2.equals(obj)) return 70;
+            if (OBJ_M1.equals(obj)) return 30; if (OBJ_M2.equals(obj)) return 70;
+            return 50;
+        } else {
+            if (OBJ_H1.equals(obj)) return 22; if (OBJ_H2.equals(obj)) return 40;
+            if (OBJ_M1.equals(obj)) return 60; if (OBJ_M2.equals(obj)) return 78;
+            return 50;
+        }
+    }
+    private static int defY(String obj, boolean land){
+        if (!land){
+            if (OBJ_H1.equals(obj)||OBJ_H2.equals(obj)) return 30;
+            if (OBJ_M1.equals(obj)||OBJ_M2.equals(obj)) return 58;
+            if (OBJ_AMPM.equals(obj)) return 72; if (OBJ_DATE.equals(obj)) return 80; if (OBJ_BATTERY.equals(obj)) return 88;
+        } else {
+            if (OBJ_H1.equals(obj)||OBJ_H2.equals(obj)||OBJ_M1.equals(obj)||OBJ_M2.equals(obj)) return 42;
+            if (OBJ_AMPM.equals(obj)) return 24; if (OBJ_DATE.equals(obj)) return 68; if (OBJ_BATTERY.equals(obj)) return 82;
+        }
+        return 50;
     }
 
     public static final class Theme {

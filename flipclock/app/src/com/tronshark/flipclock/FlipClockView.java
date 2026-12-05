@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
@@ -12,16 +14,21 @@ import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
+import android.view.MotionEvent;
 import android.view.View;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
 import java.util.Locale;
+
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * A split-flap ("flip clock") clock face drawn entirely on a Canvas, so it
@@ -31,6 +38,12 @@ import java.util.Locale;
  * date, and the live battery percentage with a charging indicator.
  */
 public class FlipClockView extends View {
+
+    public interface EditorListener {
+        void onObjectLongPress(String obj);
+        void onEmptyLongPress();
+    }
+
 
     private static final long FLIP_MS = 420L;
 
@@ -78,6 +91,32 @@ public class FlipClockView extends View {
     private String batteryMode = Prefs.BATTERY_BELOW;
     private boolean accentEnabled = false;
     private int accentColor = 0xFF7FC6FF;
+    private Bitmap bgBitmap = null;
+    private String bgBitmapUri = null;
+
+    // Editor mode
+    private boolean editorMode = false;
+    private EditorListener editorListener;
+    private String selectedObj = Prefs.OBJ_H1;
+    private boolean draggingObj = false;
+    private float dragStartRawX, dragStartRawY;
+    private int dragStartObjX, dragStartObjY;
+    private boolean longPressFired = false;
+    private final Runnable longPressRunnable = new Runnable() {
+        @Override public void run() {
+            longPressFired = true;
+            if (editorListener != null) {
+                if (selectedObj != null) editorListener.onObjectLongPress(selectedObj);
+                else editorListener.onEmptyLongPress();
+            }
+        }
+    };
+
+    public void setEditorMode(boolean v) { editorMode = v; }
+    public void setEditorListener(EditorListener l) { editorListener = l; }
+    public boolean isLandscape() { return getWidth() > getHeight(); }
+    public String getSelectedObj() { return selectedObj; }
+
 
     private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -125,9 +164,32 @@ public class FlipClockView extends View {
         accentColor = Prefs.accentColor(c);
         dateFmt = null;
         dateFmtKey = null;
-        setBackgroundColor(bg);
+        loadBgBitmap();
+        if (Prefs.BG_VIDEO.equals(Prefs.bgType(c))) {
+            setBackgroundColor(Color.TRANSPARENT);
+        } else {
+            setBackgroundColor(bg);
+        }
         applyTheme();
         invalidate();
+    }
+
+    private void loadBgBitmap() {
+        String type = Prefs.bgType(getContext());
+        String uri = Prefs.bgPhoto(getContext());
+        if (!Prefs.BG_PHOTO.equals(type) || uri == null || uri.isEmpty()) {
+            bgBitmap = null; bgBitmapUri = null; return;
+        }
+        if (uri.equals(bgBitmapUri) && bgBitmap != null) return;
+        try {
+            java.io.InputStream in = getContext().getContentResolver().openInputStream(Uri.parse(uri));
+            Bitmap bmp = BitmapFactory.decodeStream(in);
+            if (in != null) in.close();
+            bgBitmap = bmp;
+            bgBitmapUri = uri;
+        } catch (Exception ex) {
+            bgBitmap = null; bgBitmapUri = null;
+        }
     }
 
     private void buildPaints() {
@@ -295,6 +357,17 @@ public class FlipClockView extends View {
         float W = getWidth();
         float H = getHeight();
         if (W <= 0 || H <= 0) return;
+        if (bgBitmap != null && Prefs.BG_PHOTO.equals(Prefs.bgType(getContext()))) {
+            float bw = bgBitmap.getWidth();
+            float bh = bgBitmap.getHeight();
+            float scale = Math.max(W / bw, H / bh);
+            float dw = bw * scale;
+            float dh = bh * scale;
+            float left = (W - dw) / 2f;
+            float top = (H - dh) / 2f;
+            RectF dst = new RectF(left, top, left + dw, top + dh);
+            canvas.drawBitmap(bgBitmap, null, dst, null);
+        }
 
         // Landscape:  HH : MM in one row (fills the wide panel).
         // Portrait:   hours on top, minutes below, AM/PM above hours.
@@ -417,71 +490,140 @@ public class FlipClockView extends View {
             cys[3] = bottomRow;
         }
 
-        for (int i = 0; i < 4; i++) {
-            RectF card = new RectF(xs[i], cys[i] - cardH / 2f, xs[i] + cardW, cys[i] + cardH / 2f);
-            drawCardBase(canvas, card, radius);
+        // Clock is one movable box; digits inside are fixed (no move) but individually resizable.
+        if (Prefs.objVisible(getContext(), Prefs.OBJ_CLOCK, landscape)) {
+            float clockScale = Prefs.objSize(getContext(), Prefs.OBJ_CLOCK, landscape) / 100f;
+            float baseCW = cardW * clockScale;
+            float baseCH = cardH * clockScale;
+            float pairGapPx = baseCW * 0.10f;
+            float colonSpacePx = landscape ? baseCW * 0.46f : 0f;
+            float boxCX = W * Prefs.objX(getContext(), Prefs.OBJ_CLOCK, landscape) / 100f;
+            float boxCY = H * Prefs.objY(getContext(), Prefs.OBJ_CLOCK, landscape) / 100f;
 
-            float cx = card.centerX();
-            float seamY = card.centerY();
-            float baseline = seamY - (fm.ascent + fm.descent) / 2f;
-            boolean active = flipping[i];
-            float t = 1f;
-            if (active) {
-                t = (now - flipStart[i]) / (float) FLIP_MS;
-                if (t >= 1f) {
-                    active = false;
-                    flipping[i] = false;
-                    t = 1f;
-                }
-            }
+            // compute per-digit sizes (individual resize, clamped so they don't overlap)
+            float[] dScale = new float[4];
+            String[] dObjs = new String[] { Prefs.OBJ_H1, Prefs.OBJ_H2, Prefs.OBJ_M1, Prefs.OBJ_M2 };
+            for (int i=0;i<4;i++) dScale[i] = Prefs.objSize(getContext(), dObjs[i], landscape) / 100f;
 
-            if (!active) {
-                canvas.drawText(digitStr(cur[i]), cx, baseline, digitPaint);
+            float[] dcx = new float[4];
+            float[] dcy = new float[4];
+            float[] dcw = new float[4];
+            float[] dch = new float[4];
+
+            if (landscape) {
+                float total = baseCW*dScale[0] + pairGapPx + baseCW*dScale[1] + colonSpacePx + baseCW*dScale[2] + pairGapPx + baseCW*dScale[3];
+                float left = boxCX - total/2f;
+                float x = left;
+                dcw[0]=baseCW*dScale[0]; dch[0]=baseCH*dScale[0]; dcx[0]=x+dcw[0]/2f; dcy[0]=boxCY; x+=dcw[0]+pairGapPx;
+                dcw[1]=baseCW*dScale[1]; dch[1]=baseCH*dScale[1]; dcx[1]=x+dcw[1]/2f; dcy[1]=boxCY; x+=dcw[1]+colonSpacePx;
+                dcw[2]=baseCW*dScale[2]; dch[2]=baseCH*dScale[2]; dcx[2]=x+dcw[2]/2f; dcy[2]=boxCY; x+=dcw[2]+pairGapPx;
+                dcw[3]=baseCW*dScale[3]; dch[3]=baseCH*dScale[3]; dcx[3]=x+dcw[3]/2f; dcy[3]=boxCY;
             } else {
-                animating = true;
-                drawHalfDigit(canvas, cur[i], cx, baseline, card, true);
-                drawHalfDigit(canvas, old[i], cx, baseline, card, false);
-                if (t < 0.5f) {
-                    drawFlap(canvas, old[i], cx, baseline, card, true, 1f - 2f * t);
-                } else {
-                    drawFlap(canvas, cur[i], cx, baseline, card, false, 2f * t - 1f);
+                float rowGapPx = baseCH * 0.10f;
+                float rowW = baseCW*dScale[0] + pairGapPx + baseCW*dScale[1];
+                float rowW2 = baseCW*dScale[2] + pairGapPx + baseCW*dScale[3];
+                float topRowY = boxCY - (baseCH*Math.max(dScale[0],dScale[1]) + rowGapPx)/2f;
+                float botRowY = boxCY + (rowGapPx + baseCH*Math.max(dScale[2],dScale[3]))/2f;
+                float x = boxCX - rowW/2f;
+                dcw[0]=baseCW*dScale[0]; dch[0]=baseCH*dScale[0]; dcx[0]=x+dcw[0]/2f; dcy[0]=topRowY; x+=dcw[0]+pairGapPx;
+                dcw[1]=baseCW*dScale[1]; dch[1]=baseCH*dScale[1]; dcx[1]=x+dcw[1]/2f; dcy[1]=topRowY;
+                x = boxCX - rowW2/2f;
+                dcw[2]=baseCW*dScale[2]; dch[2]=baseCH*dScale[2]; dcx[2]=x+dcw[2]/2f; dcy[2]=botRowY; x+=dcw[2]+pairGapPx;
+                dcw[3]=baseCW*dScale[3]; dch[3]=baseCH*dScale[3]; dcx[3]=x+dcw[3]/2f; dcy[3]=botRowY;
+            }
+
+            // record whole clock box for move/drag
+            float minL=Float.MAX_VALUE,minT=Float.MAX_VALUE,maxR=-Float.MAX_VALUE,maxB=-Float.MAX_VALUE;
+            for (int i=0;i<4;i++){ minL=Math.min(minL,dcx[i]-dcw[i]/2f); minT=Math.min(minT,dcy[i]-dch[i]/2f); maxR=Math.max(maxR,dcx[i]+dcw[i]/2f); maxB=Math.max(maxB,dcy[i]+dch[i]/2f); }
+            recordRect(Prefs.OBJ_CLOCK, (minL+maxR)/2f, (minT+maxB)/2f, (maxR-minL), (maxB-minT));
+
+            for (int i = 0; i < 4; i++) {
+                float cw = dcw[i]; float ch = dch[i]; float cx = dcx[i]; float cy = dcy[i];
+                RectF card = new RectF(cx - cw/2f, cy - ch/2f, cx + cw/2f, cy + ch/2f);
+                drawCardBase(canvas, card, cw * 0.14f);
+
+                float seamY = card.centerY();
+                digitPaint.setTextSize(ch * 0.72f);
+                flapPaint.setTextSize(ch * 0.72f);
+                Paint.FontMetrics fm2 = digitPaint.getFontMetrics();
+                float baseline = seamY - (fm2.ascent + fm2.descent) / 2f;
+                boolean active = flipping[i];
+                float t = 1f;
+                if (active) {
+                    t = (now - flipStart[i]) / (float) FLIP_MS;
+                    if (t >= 1f) {
+                        active = false;
+                        flipping[i] = false;
+                        t = 1f;
+                    }
                 }
+
+                if (!active) {
+                    canvas.drawText(digitStr(cur[i]), cx, baseline, digitPaint);
+                } else {
+                    animating = true;
+                    drawHalfDigit(canvas, cur[i], cx, baseline, card, true);
+                    drawHalfDigit(canvas, old[i], cx, baseline, card, false);
+                    if (t < 0.5f) {
+                        drawFlap(canvas, old[i], cx, baseline, card, true, 1f - 2f * t);
+                    } else {
+                        drawFlap(canvas, cur[i], cx, baseline, card, false, 2f * t - 1f);
+                    }
+                }
+
+                float seamH = Math.max(2f, ch * 0.012f);
+                canvas.drawRect(card.left, seamY - seamH / 2f, card.right, seamY + seamH / 2f, seamPaint);
+                canvas.drawRect(card.left, seamY + seamH / 2f, card.right, seamY + seamH, seamHiPaint);
+
+                outlinePaint.setStrokeWidth(Math.max(2f, cw * 0.012f));
+                canvas.drawRoundRect(card, cw * 0.14f, cw * 0.14f, outlinePaint);
             }
 
-            float seamH = Math.max(2f, cardH * 0.012f);
-            canvas.drawRect(card.left, seamY - seamH / 2f, card.right, seamY + seamH / 2f, seamPaint);
-            canvas.drawRect(card.left, seamY + seamH / 2f, card.right, seamY + seamH, seamHiPaint);
-
-            outlinePaint.setStrokeWidth(Math.max(2f, cardW * 0.012f));
-            canvas.drawRoundRect(card, radius, radius, outlinePaint);
-        }
-
-        if (landscape) {
-            float colonCX = x0 + hhBlock + colonSpace / 2f;
-            float dotR = cardW * 0.052f;
-            float clockCY = top + cardH / 2f;
-            canvas.drawCircle(colonCX, clockCY - cardH * 0.18f, dotR, colonPaint);
-            canvas.drawCircle(colonCX, clockCY + cardH * 0.18f, dotR, colonPaint);
-            if (!is24h) {
-                ampmPaint.setTextSize(cardH * 0.14f);
-                canvas.drawText(pm ? "PM" : "AM", colonCX, top - cardH * 0.10f, ampmPaint);
-            }
-        } else {
-            // AM/PM below the minutes (bottom) row.
-            if (!is24h) {
-                float bottomTop = top + cardH + rowGap;
-                ampmPaint.setTextSize(cardH * 0.14f);
-                float ampmY = bottomTop + cardH + cardH * 0.16f;
-                canvas.drawText(pm ? "PM" : "AM", x0 + hhBlock / 2f, ampmY, ampmPaint);
+            // colon for landscape
+            if (landscape) {
+                float colonX = (dcx[1] + dcw[1]/2f + dcx[2] - dcw[2]/2f) / 2f;
+                float dotR = baseCW * 0.05f;
+                canvas.drawCircle(colonX, boxCY - baseCH * 0.18f, dotR, colonPaint);
+                canvas.drawCircle(colonX, boxCY + baseCH * 0.18f, dotR, colonPaint);
             }
         }
 
-        datePaint.setTextSize(cardH * 0.17f);
-        canvas.drawText(dateStr, W / 2f, dateY, datePaint);
-
-        if (batteryY >= 0 && !Prefs.BATTERY_HIDDEN.equals(batteryMode)) {
-            drawBattery(canvas, W, batteryY, cardH);
+        // AM/PM
+        if (!is24h && Prefs.objVisible(getContext(), Prefs.OBJ_AMPM, landscape)) {
+            float ax = W * Prefs.objX(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
+            float ay = H * Prefs.objY(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
+            float as = Prefs.objSize(getContext(), Prefs.OBJ_AMPM, landscape) / 100f;
+            ampmPaint.setTextSize(cardH * 0.16f * as);
+            Paint.FontMetrics afm = ampmPaint.getFontMetrics();
+            float aty = ay - (afm.ascent + afm.descent) / 2f;
+            canvas.drawText(pm ? "PM" : "AM", ax, aty, ampmPaint);
+            float aw = ampmPaint.measureText(pm ? "PM" : "AM");
+            recordRect(Prefs.OBJ_AMPM, ax, ay, aw + dp(12), (afm.descent-afm.ascent) + dp(8));
         }
+
+        // Date
+        if (Prefs.objVisible(getContext(), Prefs.OBJ_DATE, landscape) && dateStr != null && !dateStr.isEmpty()) {
+            float dx = W * Prefs.objX(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
+            float dy = H * Prefs.objY(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
+            float ds = Prefs.objSize(getContext(), Prefs.OBJ_DATE, landscape) / 100f;
+            datePaint.setTextSize(cardH * 0.17f * ds);
+            Paint.FontMetrics dfm = datePaint.getFontMetrics();
+            float dty = dy - (dfm.ascent + dfm.descent) / 2f;
+            canvas.drawText(dateStr, dx, dty, datePaint);
+            float dw = datePaint.measureText(dateStr);
+            recordRect(Prefs.OBJ_DATE, dx, dy, dw + dp(12), (dfm.descent-dfm.ascent) + dp(8));
+        }
+
+        // Battery
+        if (Prefs.objVisible(getContext(), Prefs.OBJ_BATTERY, landscape) && !Prefs.BATTERY_HIDDEN.equals(batteryMode)) {
+            float bx = W * Prefs.objX(getContext(), Prefs.OBJ_BATTERY, landscape) / 100f;
+            float by = H * Prefs.objY(getContext(), Prefs.OBJ_BATTERY, landscape) / 100f;
+            float bs = Prefs.objSize(getContext(), Prefs.OBJ_BATTERY, landscape) / 100f;
+            drawBatteryAt(canvas, bx, by, cardH * bs);
+            recordRect(Prefs.OBJ_BATTERY, bx, by, cardH * 0.45f * bs, cardH * 0.18f * bs);
+        }
+
+        drawEditorOverlay(canvas);
 
         if (animating) postInvalidateOnAnimation();
     }
@@ -542,6 +684,63 @@ public class FlipClockView extends View {
         return v * getResources().getDisplayMetrics().density;
     }
 
+    private void drawBatteryAt(Canvas c, float cx, float y, float cardH) {
+        // draw battery centered at cx
+        drawBatteryCentered(c, cx, y, cardH);
+    }
+
+    private void drawBatteryCentered(Canvas c, float centerX, float y, float cardH) {
+        if (batteryPct < 0) return;
+
+        // Deliberately small and muted so it doesn't compete with the clock.
+        float bw = cardH * 0.18f;
+        float bh = cardH * 0.10f;
+        float gap = bh * 0.35f;
+        float nubW = bw * 0.10f;
+        float nubH = bh * 0.42f;
+
+        String txt = batteryPct + "%" + (charging ? " charging" : "");
+        battTextPaint.setTextSize(cardH * 0.105f);
+        float tw = battTextPaint.measureText(txt);
+        float groupW = bw + nubW + gap + tw;
+        float gx = centerX - groupW / 2f;
+        float top = y - bh / 2f;
+
+        boolean lightBg = isLightColor(bg);
+        int muted = lightBg ? 0xFF7A7E84 : 0xFF5E636B;
+        int mutedFill = lightBg ? 0xFF8A8E94 : 0xFF6A6F77;
+        int mutedCharge = lightBg ? 0xFF6E9A72 : 0xFF5F8A63; // desaturated green
+
+        battOutlinePaint.setColor(muted);
+        battNubPaint.setColor(muted);
+        RectF body = new RectF(gx, top, gx + bw, top + bh);
+        float r = bh * 0.22f;
+        battOutlinePaint.setStrokeWidth(Math.max(1.5f, bh * 0.07f));
+        c.drawRoundRect(body, r, r, battOutlinePaint);
+
+        c.drawRoundRect(new RectF(body.right, y - nubH / 2f, body.right + nubW, y + nubH / 2f),
+                nubW * 0.4f, nubW * 0.4f, battNubPaint);
+
+        float pad = bh * 0.18f;
+        float innerW = (bw - 2f * pad) * Math.max(0, Math.min(100, batteryPct)) / 100f;
+        battFillPaint.setColor(charging ? mutedCharge : mutedFill);
+        if (innerW > 0.5f) {
+            c.drawRoundRect(new RectF(body.left + pad, top + pad,
+                            body.left + pad + innerW, body.bottom - pad),
+                    r * 0.5f, r * 0.5f, battFillPaint);
+        }
+
+        if (charging) {
+            boltPaint.setColor(bg);
+            drawBolt(c, body.centerX(), y, bh * 0.56f);
+        }
+
+        battTextPaint.setColor(muted);
+        Paint.FontMetrics fm = battTextPaint.getFontMetrics();
+        float ty = y - (fm.ascent + fm.descent) / 2f;
+        c.drawText(txt, body.right + nubW + gap, ty, battTextPaint);
+    }
+
     private void drawBattery(Canvas c, float W, float y, float cardH) {
         if (batteryPct < 0) return;
 
@@ -593,6 +792,139 @@ public class FlipClockView extends View {
         float ty = y - (fm.ascent + fm.descent) / 2f;
         c.drawText(txt, body.right + nubW + gap, ty, battTextPaint);
     }
+
+    // --- editor support ---
+    private final Map<String, RectF> objRects = new HashMap<String, RectF>();
+    private boolean overDelete = false;
+
+    private void recordRect(String obj, float cx, float cy, float w, float h) {
+        objRects.put(obj, new RectF(cx - w/2f, cy - h/2f, cx + w/2f, cy + h/2f));
+    }
+
+    private void drawEditorOverlay(Canvas canvas) {
+        if (!editorMode) return;
+        float W = getWidth();
+        // Delete zone only shows while dragging an object (like home screen remove)
+        if (draggingObj && selectedObj != null) {
+            Paint zp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            zp.setColor(overDelete ? 0x88FF4444 : 0x55333333);
+            float zw = dp(140), zh = dp(44);
+            RectF dz = new RectF(W/2f - zw/2f, dp(8), W/2f + zw/2f, dp(8)+zh);
+            canvas.drawRoundRect(dz, dp(10), dp(10), zp);
+            Paint zt = new Paint(Paint.ANTI_ALIAS_FLAG);
+            zt.setColor(Color.WHITE); zt.setTextSize(dp(14)); zt.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText("Delete", W/2f, dp(8)+zh/2f - ((zt.descent()+zt.ascent())/2f), zt);
+        }
+
+        if (selectedObj != null && objRects.containsKey(selectedObj) && Prefs.objVisible(getContext(), selectedObj, isLandscape())) {
+            RectF r = objRects.get(selectedObj);
+            Paint sp = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sp.setStyle(Paint.Style.STROKE); sp.setStrokeWidth(dp(2)); sp.setColor(0xFF5AA8FF);
+            canvas.drawRoundRect(new RectF(r.left-dp(4), r.top-dp(4), r.right+dp(4), r.bottom+dp(4)), dp(6), dp(6), sp);
+        }
+    }
+
+    private String hitTestObj(float x, float y) {
+        if (selectedObj != null && objRects.containsKey(selectedObj)) {
+            RectF r = objRects.get(selectedObj);
+            if (r != null && r.contains(x, y)) return selectedObj;
+        }
+        for (Map.Entry<String, RectF> e : objRects.entrySet()) {
+            if (e.getValue().contains(x, y)) return e.getKey();
+        }
+        return null;
+    }
+
+    private float pinchStartDist = 0f;
+    private int pinchStartSize = 100;
+    private boolean pinching = false;
+
+    private float dist(MotionEvent e) {
+        if (e.getPointerCount() < 2) return 0f;
+        float dx = e.getX(0) - e.getX(1);
+        float dy = e.getY(0) - e.getY(1);
+        return (float) Math.sqrt(dx*dx + dy*dy);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (!editorMode) return super.onTouchEvent(e);
+        float x = e.getX(), y = e.getY();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                longPressFired = false;
+                pinching = false;
+                String hit = hitTestObj(x, y);
+                selectedObj = hit;
+                draggingObj = (hit != null);
+                if (hit != null) {
+                    dragStartRawX = x; dragStartRawY = y;
+                    dragStartObjX = Prefs.objX(getContext(), hit, isLandscape());
+                    dragStartObjY = Prefs.objY(getContext(), hit, isLandscape());
+                }
+                handler.removeCallbacks(longPressRunnable);
+                handler.postDelayed(longPressRunnable, 550);
+                invalidate();
+                return true;
+            case MotionEvent.ACTION_POINTER_DOWN:
+                if (e.getPointerCount() == 2 && selectedObj != null) {
+                    pinching = true;
+                    draggingObj = false;
+                    handler.removeCallbacks(longPressRunnable);
+                    pinchStartDist = dist(e);
+                    pinchStartSize = Prefs.objSize(getContext(), selectedObj, isLandscape());
+                }
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (pinching && e.getPointerCount() >= 2 && selectedObj != null) {
+                    float d = dist(e);
+                    if (pinchStartDist > 0) {
+                        float ratio = d / pinchStartDist;
+                        int ns = clamp(Math.round(pinchStartSize * ratio), 30, 220);
+                        Prefs.setObjSize(getContext(), selectedObj, isLandscape(), ns);
+                        invalidate();
+                    }
+                    return true;
+                }
+                if (Math.abs(x - dragStartRawX) > dp(6) || Math.abs(y - dragStartRawY) > dp(6)) {
+                    handler.removeCallbacks(longPressRunnable);
+                }
+                if (draggingObj && selectedObj != null && !longPressFired) {
+                    int nx = clamp(dragStartObjX + Math.round((x - dragStartRawX) * 100f / getWidth()), 2, 98);
+                    int ny = clamp(dragStartObjY + Math.round((y - dragStartRawY) * 100f / getHeight()), 2, 98);
+                    overDelete = (y < dp(70) && Math.abs(x - getWidth()/2f) < dp(90));
+                    Prefs.setObjX(getContext(), selectedObj, isLandscape(), nx);
+                    Prefs.setObjY(getContext(), selectedObj, isLandscape(), ny);
+                    invalidate();
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+            case MotionEvent.ACTION_POINTER_UP:
+                if (e.getActionMasked() == MotionEvent.ACTION_POINTER_UP) {
+                    // end pinch but keep selection
+                    if (pinching) { pinching = false; return true; }
+                }
+                handler.removeCallbacks(longPressRunnable);
+                if (!longPressFired && !pinching) {
+                    if (overDelete && selectedObj != null) {
+                        Prefs.setObjVisible(getContext(), selectedObj, isLandscape(), false);
+                        overDelete = false;
+                        selectedObj = null;
+                        invalidate();
+                        return true;
+                    }
+                }
+                draggingObj = false;
+                overDelete = false;
+                pinching = false;
+                invalidate();
+                return true;
+        }
+        return super.onTouchEvent(e);
+    }
+
+    private static int clamp(int v, int min, int max) { return Math.max(min, Math.min(max, v)); }
 
     private void drawBolt(Canvas c, float cx, float cy, float h) {
         float w = h * 0.6f;
