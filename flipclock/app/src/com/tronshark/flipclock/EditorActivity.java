@@ -119,7 +119,7 @@ public class EditorActivity extends Activity implements FlipClockView.EditorList
         else if (which == 2) showSizePicker(Prefs.OBJ_H2);
         else if (which == 3) showSizePicker(Prefs.OBJ_M1);
         else if (which == 4) showSizePicker(Prefs.OBJ_M2);
-        else if (which == 5) { Prefs.resetObj(this,Prefs.OBJ_CLOCK,view.isLandscape()); view.reloadPrefs(); }
+        else if (which == 5) { boolean l=view.isLandscape(); Prefs.resetObj(this,Prefs.OBJ_CLOCK,l); Prefs.resetObj(this,Prefs.OBJ_H1,l); Prefs.resetObj(this,Prefs.OBJ_H2,l); Prefs.resetObj(this,Prefs.OBJ_M1,l); Prefs.resetObj(this,Prefs.OBJ_M2,l); view.reloadPrefs(); }
         else if (which == 6) { boolean l=view.isLandscape(); Prefs.resetObj(this,Prefs.OBJ_H1,l); Prefs.resetObj(this,Prefs.OBJ_H2,l); Prefs.resetObj(this,Prefs.OBJ_M1,l); Prefs.resetObj(this,Prefs.OBJ_M2,l); view.reloadPrefs(); }
         else if (which == 7) showColorPicker(Prefs.OBJ_CLOCK);
         else if (which == 8) showBgColorPicker();

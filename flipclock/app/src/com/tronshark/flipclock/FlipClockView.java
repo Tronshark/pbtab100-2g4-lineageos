@@ -582,13 +582,7 @@ public class FlipClockView extends View {
                 canvas.drawRoundRect(card, cw * 0.14f, cw * 0.14f, outlinePaint);
             }
 
-            // colon for landscape
-            if (landscape) {
-                float colonX = (dcx[1] + dcw[1]/2f + dcx[2] - dcw[2]/2f) / 2f;
-                float dotR = baseCW * 0.05f;
-                canvas.drawCircle(colonX, boxCY - baseCH * 0.18f, dotR, colonPaint);
-                canvas.drawCircle(colonX, boxCY + baseCH * 0.18f, dotR, colonPaint);
-            }
+            // colon removed by request
         }
 
         // AM/PM
