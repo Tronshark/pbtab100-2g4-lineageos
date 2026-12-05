@@ -850,18 +850,10 @@ public class FlipClockView extends View {
     }
 
     private String hitTestDigit(float x, float y) {
-        String best = null; float bestD = Float.MAX_VALUE;
         for (Map.Entry<String, RectF> e : objRects.entrySet()) {
             if (!isDigitObj(e.getKey())) continue;
-            RectF r = e.getValue();
-            float dx = x - r.centerX();
-            float dy = y - r.centerY();
-            float d = (float) Math.sqrt(dx*dx + dy*dy);
-            if (r.contains(x,y)) return e.getKey();
-            if (d < bestD) { bestD = d; best = e.getKey(); }
+            if (e.getValue().contains(x, y)) return e.getKey();
         }
-        // if pinch center wasn't inside any digit but is near one (within clock area), use nearest
-        if (best != null && bestD < dp(120)) return best;
         return null;
     }
 
