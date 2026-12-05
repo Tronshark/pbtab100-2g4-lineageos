@@ -1,0 +1,219 @@
+﻿# This obscure 2 GB tablet runs Android 12 — here's how (PBTAB100-2G4 / MT8765WB)
+
+*How I took a 2019-era, Android 9, 2 GB "Precision Biometric" tablet with almost zero online
+documentation and got LineageOS 19.1 (Android 12) booting on it — and why Android 13 is a
+dead end without a custom vendor image.*
+
+If you own a **Precision Biometric PBTAB100-2G4**, you probably know the feeling: the model
+number returns almost nothing on Google, XDA has no thread, and the manufacturer's update policy
+is "no". Mine shipped with Android 9 Pie, a security patch from October 2022, and a MediaTek
+MT8765WB (MT6739 family) SoC. Two gigabytes of RAM. Sixteen gigabytes of storage. The kind of
+device that ends up in a drawer the moment a web page gets heavy.
+
+The good news: this tablet is **Project Treble compliant**, and that changes everything.
+
+---
+
+## The short version
+
+| Item | Value |
+|---|---|
+| Device | Precision Biometric PBTAB100-2G4 (vendor-internal: Lenovo Tab M7 class, board `tb8765ap1_bsp`) |
+| SoC | MediaTek MT8765WB / MT6739, quad-core Cortex-A53, 32-bit Android userspace |
+| RAM / storage | 2 GB / 16 GB eMMC |
+| Display | 600 × 1024, 160 dpi |
+| Stock | Android 9 (PPR1.180610.011), kernel 4.4.146, VNDK 28, A-only, system-as-root |
+| **Working upgrade** | **LineageOS 19.1 (Android 12) `a64_bvN` GSI by Andy Yan** |
+| Android 13+ | Does **not** boot (FDE removed — details below) |
+
+---
+
+## Why a GSI, and which one
+
+There is no official LineageOS build for this tablet, and nobody is going to maintain one for a
+2 GB device from 2019. What it does have is **Treble**: a stable vendor interface (VNDK 28) that
+lets a generic system image from another device boot on top of the stock vendor partition.
+
+Three details decide which GSI you need, and getting any of them wrong means a boot loop:
+
+### 1. `a64`, not `arm64`
+
+The SoC is 64-bit, but the shipped Android is **32-bit only** (`armeabi-v7a`), and the stock
+kernel exposes a 64-bit binder with a 32-bit userspace. That is exactly what the **`a64`** GSI
+family is for: 32-bit userspace, 64-bit binder. The `arm64`/`64` family will not boot here, and
+plain `arm` (32-bit binder) is a worse fit.
+
+### 2. Standard VNDK, not `vndklite`
+
+This vendor ships a **full VNDK 28**, so you use the standard image, not the `vndklite` variant.
+`vndklite` is for devices with a cut-down vendor — using it here would be the wrong ABI surface.
+
+### 3. `bvN` vanilla
+
+For 2 GB of RAM, skip GApps. `bvN` = vanilla, no Google services, no baked-in root. `bvS` adds an
+optional superuser toggle; `bgN` bundles GApps and is noticeably heavier. The Android 12 image I
+run is `lineage-19.1-20250606-UNOFFICIAL-a64_bvN` from
+[Andy Yan's GSI builds](https://sourceforge.net/projects/andyyan-gsi/files/lineage-19.x/).
+
+---
+
+## The failed attempt: Android 13
+
+Naturally, I tried the newest thing first: LineageOS 20 (Android 13), `a64_bvN`. It flashed
+cleanly, the boot logo appeared, and then it looped forever.
+
+The log told the story: `/data` never mounted. This tablet's stock `vendor` fstab mounts userdata
+with **`forcefdeorfbe`** and stores the key material on a `metadata` partition — classic
+**full-disk encryption**. Android 13 **removed FDE support** from `vold` entirely. The vendor
+says "encrypt this with FDE", Android 13 says "I don't know what that is", and the system has no
+place to write. Boot loop.
+
+That single fact sets the ceiling: **Android 12 is the last release that still speaks FDE**, so
+LineageOS 19.1 is the newest practical GSI for this tablet unless someone builds a vendor image
+with file-based encryption. Android 10 and 11 (LineageOS 17.1 / 18.1) sit in the same compatible
+family and should also boot, but 12 is the sweet spot.
+
+---
+
+## The working recipe
+
+Prerequisites: a USB data cable, a PC with Python, and
+[mtkclient](https://github.com/bkerler/mtkclient). **No Zadig or WinUSB driver replacement was
+needed** — the bootloader exposes a MediaTek preloader port (`VID_0E8D&PID_0003`) that Windows
+already handles.
+
+> ⚠️ This wipes user data. Back up photos and files first.
+
+1. **Decompress and un-sparse the GSI.** The download is a `.gz` containing an Android *sparse*
+   image; that must become a flat ext4 image before flashing. A small script (included in the
+   repo) handles `.gz`/`.xz` plus the sparse format.
+2. **Power the tablet off** and plug in USB with **no buttons held**. The preloader window is only
+   a few seconds wide; mtkclient grabs it. If it misses, hold **Vol+ and Vol−** while plugging in.
+3. **Write only the system partition:**
+
+   ```bat
+   python mtk.py w system lineage-19.1-...-a64_bvN.raw.img
+   python mtk.py e metadata,userdata,cache,frp
+   ```
+
+   Erasing `metadata` is essential: that is where the old FDE key lives. Erasing `userdata`
+   wipes the device, `cache` avoids stale OTA state, `frp` clears the factory-reset protection.
+4. **Reset and boot:**
+
+   ```bat
+   python mtk.py reset
+   ```
+
+   Unplug, hold **Power** for 10–15 seconds, wait. First boot took 3–6 minutes.
+
+The important part: **`boot` and `vendor` stay stock.** The GSI only replaces `/system`. The stock
+kernel and the vendor HALs are what keep the camera, Wi-Fi, Bluetooth, sensors, and the
+MediaTek power/thermal stack working. This is also why the flash is easy to reverse.
+
+### What changed after boot
+
+Android 12L decided this 600 × 1024 panel (600 dp wide at 160 dpi) deserved a **taskbar**. One
+density override fixes it:
+
+```bash
+adb shell wm density 200     # 600dp → 480dp, taskbar disappears
+adb shell settings put secure navigation_mode 2   # built-in gestural navigation
+```
+
+The override persists across reboots.
+
+---
+
+## What actually works
+
+After a week of daily use:
+
+* **Boots and stays booted.** No random reboots, no watchdog resets.
+* **Wi-Fi, Bluetooth, audio, touch, sensors** — all working through the stock vendor HALs.
+* **Camera** — works, including third-party camera apps. (One caveat: on the very first boot,
+  `/storage/emulated/0` can take a reboot to mount. A camera app then crashes with a null
+  `getExternalFilesDir()`. Reboot once and it is fine.)
+* **Storage** — FDE `/data` mounts; about 10 GB free for apps and media after formatting.
+* **Gesture navigation** — the built-in Android 12 implementation works; no extra app needed.
+* **SELinux** — permissive in this GSI build. LineageOS shows a "Trust" warning that security is
+  weakened. It is cosmetic; you can silence just that notification channel. Switching to
+  enforcing without a properly labelled vendor could break camera/storage, so I left it alone.
+* **Performance** — honest answer: Android 12 on 2 GB is *usable*, not fast. It is smoother than
+  the stock Android 9 build in the launcher and settings, and slower when several apps are
+  resident. Vanilla (no GApps) is the difference between "fine" and "frustrating".
+
+### Nice-to-haves that work well on it
+
+* **Aurora Store** for Play Store apps without Google services.
+* **ReVanced Manager** for a patched YouTube (needs microG/GmsCore for sign-in).
+* **Fossify** apps (Camera, Gallery, Calendar, etc.) — small, no ads, no tracking.
+
+---
+
+## Restoring stock
+
+Because the stock `boot` and `vendor` were never touched, going back is a matter of writing the
+stock `system` and `vendor` images back (or just `boot` if you only broke boot with a bad Magisk
+patch). I keep a full 3.85 GB partition dump — 41 partitions including `preloader`, `lk`, `dtbo`,
+`logo`, `nvram`, `nvdata`, `persist`, `seccfg`, `metadata`, `system`, `vendor` — with SHA-256
+checksums. The small, most useful images (`boot`, `recovery`, `dtbo`, `logo`, `lk`, both
+preloaders) are published in the GitHub repo linked below so other owners can unbrick or restore
+without hunting for firmware that does not exist online.
+
+**Never flash `preloader` or `lk` unless you have to.** A bad write there can turn a recoverable
+tablet into a test-point job.
+
+---
+
+## FAQ
+
+**Is there an official LineageOS build for the PBTAB100-2G4?**
+No. There is no device tree and no maintainer. This works because of Treble/GSI, not because the
+device is officially supported.
+
+**Will Android 13 or 14 ever work?**
+Only with a modified vendor image that switches `/data` to file-based encryption (or removes the
+`forcefdeorfbe` flag and uses a compatible fstab). That is real development work, not a setting.
+
+**Why not just use the `arm` GSI?**
+It may boot, but `a64` matches the stock configuration (32-bit userspace, 64-bit binder) exactly.
+
+**Does Google Play work?**
+Not on the `bvN` image. Use Aurora Store, or flash the `bgN` variant and accept the RAM cost.
+
+**Is it worth it?**
+If you want a current Android security model, gesture navigation, and a supported app ecosystem
+on hardware that was abandoned at Android 9 — yes. If you need speed above all, the stock Android
+9 build is lighter. For me, Android 12 turned a drawer tablet into something I actually use.
+
+---
+
+## Files, scripts and checksums
+
+The GitHub repo contains:
+
+* `stock/` — stock `boot.img`, `recovery.img`, `dtbo.img`, `logo.img`, `lk.img`, both preloader
+  images, with SHA-256 checksums.
+* `scripts/` — one-click GSI flasher, stock-boot restore, full partition dumper, and the
+  `.gz`/`.xz` + sparse-image unpacker.
+* `docs/PARTITIONS.md` — the complete partition map read from the running device.
+
+Verified GSI checksums:
+
+```
+lineage-19.1-20250606-UNOFFICIAL-a64_bvN.img.gz
+  sha256 C18973FE81EE93B816C113EAC324B723505ABAD7953FC83B72A9D0D0EA8159C3
+
+lineage-19.1-...-a64_bvN.raw.img (decompressed + unsparsed)
+  sha256 DD1E0023D3683CA3EE41FC688D5FFBB6384064833AD9AAEEFCF9975443536A65
+```
+
+---
+
+## Credits
+
+Andy Yan for the LineageOS GSI builds, Phhusson for the GSI base, the LineageOS team, and
+bkerler for mtkclient. Without those three projects this tablet would still be on Android 9.
+
+*Tested on one PBTAB100-2G4 (2 GB / 16 GB, Android 9 stock). Your hardware revision may differ —
+flash at your own risk.*

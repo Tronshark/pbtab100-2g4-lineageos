@@ -1,0 +1,211 @@
+﻿# Precision Biometric PBTAB100-2G4 — LineageOS 19.1 (Android 12) GSI
+
+Community notes, stock partition images and flashing scripts for the **Precision Biometric
+PBTAB100-2G4** tablet (MediaTek MT8765WB / MT6739, 2 GB RAM, 16 GB eMMC, Android 9 stock).
+
+This tablet has **no official LineageOS support** and almost no documentation online. It does,
+however, expose a fully working **Project Treble** vendor interface (VNDK 28), so it can run a
+**Generic System Image (GSI)**. I tested several and found a configuration that boots and works
+as a daily driver.
+
+> **Tested and working: LineageOS 19.1 (Android 12) `a64_bvN` GSI by Andy Yan.**
+> Android 13+ does **not** boot on this device (see [Why Android 13 fails](#why-android-13-fails)).
+
+---
+
+## Device facts (read from the stock firmware)
+
+| Item | Value |
+|---|---|
+| Marketing model | Precision Biometric **PBTAB100-2G4** |
+| Vendor-internal model | Lenovo Tab M7 (`ro.product.vendor.model`) |
+| Board / platform | `tb8765ap1_bsp` / MediaTek **MT6739** (MT8765WB family) |
+| SoC | 64-bit quad-core ARM Cortex-A53, **running a 32-bit Android userspace** |
+| RAM | 2 GB (MemTotal ≈ 1.86 GiB) |
+| Storage | 16 GB eMMC (`mmcblk0` = 15,388,672 KiB) |
+| Display | 600 × 1024, 160 dpi |
+| Stock OS | Android 9 Pie — `PPR1.180610.011` / build date 2022-10-22 |
+| Stock security patch | 2022-10-05 |
+| Kernel | 4.4.146 (armv7l), built 2022-10-22 |
+| ABI | `armeabi-v7a` (32-bit only userspace, 64-bit binder) |
+| Treble | **Enabled**, VNDK **28** (full, not lite) |
+| Partition layout | A-only, system-as-root, **no `vbmeta`**, **non-dynamic** (no `super`) |
+| Encryption | Full-disk encryption (FDE) — `forcefdeorfbe` + `metadata` partition |
+
+The vendor build string is
+`PrecisionBiometric/PBTAB100-2G4/PBTAB100-2G4:9/PPR1.180610.011/20221022:user/release-keys`.
+It is a rebadged Lenovo Tab M7-class device, which is why Lenovo vendor files appear in its
+`vendor` partition.
+
+---
+
+## Compatibility
+
+| Android | LineageOS | GSI variant | Result |
+|---|---|---|---|
+| 9 | 16.0 | `a64_bvN` | Boots (used as fallback) |
+| 10 | 17.1 | `a64_bvS` | Expected to work (same Treble family, not tested here) |
+| 11 | 18.1 | `a64_bvS` | Expected to work (same Treble family, not tested here) |
+| **12** | **19.1** | **`a64_bvN`** | **Tested — boots, camera, Wi-Fi, storage, Bluetooth OK** |
+| 13 | 20.0 | `a64_bvN` | **Does not boot** — boot loop (FDE removed in Android 13) |
+| 14 | 21.x | `a64_bvN` | Not attempted (same FDE limitation as 13) |
+
+### Which GSI family, exactly?
+
+* **`a64`** — 32-bit ARM userspace with 64-bit binder. **This is the one.** The stock kernel is
+  armv7l and the shipped Android userspace is 32-bit only.
+* **`arm`** — 32-bit userspace *and* 32-bit binder. Usually also boots, but `a64` matches better.
+* **`64`** — arm64 userspace. **Will not boot** — the device has no 32/64-bit dual userspace and
+  the stock kernel exposes only the 32-bit personality to Android.
+* **`vndklite`** — not needed. This vendor ships a **full** VNDK 28, so use the **standard** image.
+* **`bvN`** — vanilla, no GApps, no built-in superuser. Recommended for 2 GB RAM.
+* **`bvS`** — vanilla + optional superuser toggle (used by the Android 10/11 builds above).
+* **`bgN`** — includes GApps; exists for 19.1 but heavier, and not needed.
+
+### Why Android 13 fails
+
+The stock `vendor` fstab mounts `/data` with `forcefdeorfbe=…/metadata` (classic full-disk
+encryption). Android 13 removed FDE support entirely; its `vold` refuses the flag, `/data` never
+mounts, and the system boot-loops. Android 12 is the **last** release that still speaks FDE,
+which makes 19.1 the practical ceiling for this tablet without a custom vendor image.
+
+---
+
+## What you need
+
+1. The tablet (obviously), a USB **data** cable.
+2. A Windows/Linux PC with Python and [mtkclient](https://github.com/bkerler/mtkclient).
+   No Zadig/WinUSB driver replacement is required for this model — the MediaTek preloader
+   port works with the stock Windows driver.
+3. A raw GSI system image. Download
+   `lineage-19.1-20250606-UNOFFICIAL-a64_bvN.img.gz` from
+   [Andy Yan's SourceForge project](https://sourceforge.net/projects/andyyan-gsi/files/lineage-19.x/)
+   and decompress/convert it (`.gz` → optional Android sparse → raw ext4) with
+   [`gsi_unpack.py`](scripts/gsi_unpack.py).
+4. This repo's `stock/boot.img` etc., in case you need to go back.
+
+### Verified image checksums
+
+```
+lineage-19.1-20250606-UNOFFICIAL-a64_bvN.img.gz
+  size   722681913
+  sha256 C18973FE81EE93B816C113EAC324B723505ABAD7953FC83B72A9D0D0EA8159C3
+  md5    604A15B66958C51F4BE74BB852D569A2
+
+lineage-19.1-20250606-UNOFFICIAL-a64_bvN.raw.img   (after decompress + unsparse)
+  size   1543389184
+  sha256 DD1E0023D3683CA3EE41FC688D5FFBB6384064833AD9AAEEFCF9975443536A65
+  md5    AB969205B444757E52D1AAEC5635948D
+```
+
+---
+
+## Flashing (system-only, keeps stock boot/vendor)
+
+This is the exact procedure used. It **wipes user data** — back up anything you care about first.
+
+1. **Power the tablet off.**
+2. Plug in USB with **no buttons held**. Windows enumerates a `MediaTek USB Port`
+   (`VID_0E8D&PID_0003`) for a few seconds; mtkclient catches it. If it doesn't, hold
+   **Vol+ and Vol−** while plugging in to force BROM/preloader mode.
+3. From the mtkclient directory, write the raw system image and wipe the encryption metadata:
+
+   ```bat
+   python mtk.py w system path\to\lineage-19.1-...-a64_bvN.raw.img
+   python mtk.py e metadata,userdata,cache,frp
+   ```
+
+   Or, on Windows, just run [`scripts/flash_gsi.bat`](scripts/flash_gsi.bat).
+4. Reset the device and boot:
+
+   ```bat
+   python mtk.py reset
+   ```
+
+   Unplug, then hold **Power** for 10–15 seconds.
+5. First boot takes **3–6 minutes**. Don't panic at the long black screen.
+
+> Do **not** flash `boot`, `vendor`, `preloader` or `lk` to install a GSI. Only `system` changes.
+> Keeping the stock boot image is what makes the stock vendor HALs (camera, Wi-Fi, sensors)
+> keep working.
+
+### After first boot (recommended)
+
+```bash
+adb shell wm density 200      # removes the Android 12L taskbar (600dp → 480dp)
+adb shell settings put secure navigation_mode 2   # built-in gesture navigation
+```
+
+The tablet panel is 600×1024 at 160 dpi. Android 12L shows a taskbar when the smallest width is
+≥ 600dp; an override density of 200 (or anything ≥ ~171) drops it below that threshold.
+
+---
+
+## Restoring stock
+
+All stock partitions are in [`stock/`](stock/) with checksums in
+[`stock/SHA256SUMS.txt`](stock/SHA256SUMS.txt). To boot the stock system again you need the stock
+`system` and `vendor` images (too large to host in this repo — dump them from your own device with
+[`scripts/dump_stock.bat`](scripts/dump_stock.bat), or contact the repo owner).
+
+Minimal restore of a broken boot (e.g. after a bad Magisk patch):
+
+```bat
+python mtk.py w boot stock\boot.img
+python mtk.py reset
+```
+
+Full restore to the original Android 9 firmware:
+
+```bat
+python mtk.py w boot      stock\boot.img
+python mtk.py w recovery  stock\recovery.img
+python mtk.py w dtbo      stock\dtbo.img
+python mtk.py w logo      stock\logo.img
+python mtk.py w lk        stock\lk.img
+python mtk.py e metadata,userdata,cache,frp
+python mtk.py reset
+```
+
+(Plus `vendor` and `system` from your own dump.)
+
+---
+
+## Known quirks
+
+* **SELinux is permissive** in this GSI build, and LineageOS shows a *Trust → System security*
+  alert ("SELinux is not enforcing"). It is only a warning. You can silence just that channel:
+  Settings → Notifications → Android System → **Trust alerts** → off.
+  Do **not** switch to enforcing blindly — the stock vendor HALs are not fully labelled for it.
+* **Shared storage on first boot.** If `/storage/emulated/0` is missing (camera app crashes with
+  a `getExternalFilesDir()` null pointer), do a clean reboot once. Never "restart" `installd` or
+  `vold` by hand with `setprop ctl.restart` — on this GSI it leaves them stuck in `stopping` and
+  breaks storage until the next reboot.
+* **Android 12L taskbar.** Fix with the density override above.
+* **No Google Play.** The `bvN` image is vanilla. Use Aurora Store, or flash the `bgN` GApps
+  variant if you really need Play Services (at the cost of RAM).
+* **2 GB RAM.** Android 12 is usable but not fast. Keep animations short and avoid heavy apps.
+
+---
+
+## Repo contents
+
+```
+stock/              stock boot, recovery, dtbo, logo, lk and preloader images + SHA256SUMS
+scripts/            flashing, dumping and unpacking helpers
+docs/ARTICLE.md     the long write-up (publishable)
+docs/PARTITIONS.md  full partition map
+```
+
+## Credits
+
+* [Andy Yan](https://github.com/AndyCGYan) — LineageOS GSI builds
+* [Phh-Treble](https://github.com/phhusson) — the GSI base
+* [mtkclient](https://github.com/bkerler/mtkclient) — MediaTek BROM flashing
+* LineageOS team
+
+## Disclaimer
+
+Flashing firmware can brick your device. `preloader`/`lk` images are especially dangerous — a bad
+write there can require a test-point recovery. Everything here was validated on one
+PBTAB100-2G4 unit; your hardware revision may differ. Use at your own risk.
