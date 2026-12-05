@@ -18,6 +18,10 @@ as a daily driver.
 > preloaders, modem firmware, **system**, **vendor**) are attached to the
 > [**stock-20261204 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/stock-20261204)
 > (~1.1 GB, gzip + split). See [`docs/FULL_DUMP.md`](docs/FULL_DUMP.md) for hashes and restore steps.
+>
+> **Custom recovery:** a working **TWRP 3.7.0 port for the PBTAB100-2G4** is published in the
+> [**twrp-3.7.0-pbtab100-2g4 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/twrp-3.7.0-pbtab100-2g4)
+> and in [`twrp/`](twrp/). See [`docs/TWRP.md`](docs/TWRP.md) for flashing and rollback.
 
 ---
 
@@ -220,6 +224,44 @@ adb shell rm /vendor/etc/init/zz-pbtune.rc
 adb shell setprop persist.sys.io.scheduler ""
 adb reboot
 ```
+
+---
+
+## TWRP recovery (community port)
+
+There is **no official TWRP** for this tablet. A working 32-bit **TWRP 3.7.0** port is published
+in the
+[**twrp-3.7.0-pbtab100-2g4 release**](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/twrp-3.7.0-pbtab100-2g4)
+and committed at [`twrp/twrp-3.7.0-pbtab100-2g4.img`](twrp/twrp-3.7.0-pbtab100-2g4.img).
+
+| Item | Value |
+|---|---|
+| Supported device | **PBTAB100-2G4 only** |
+| Architecture | `armeabi-v7a` (32-bit) — the stock kernel is 32-bit |
+| Kernel | this tablet's own stock recovery kernel (Linux 4.4.146) |
+| Target | `recovery` partition, 24 MiB, AOSP header v1 / page 2048 |
+| Display | 600x1024 portrait (`persist.twrp.rotation=270`) |
+
+**How it was built:** the stock kernel + a 32-bit ARM TWRP 3.7 ramdisk from the Samsung Galaxy A02
+(MT6739, `armeabi-v7a`), the real PBTAB100 partition map, repacked in this tablet's exact
+boot-image format. A 64-bit donor (such as the Lenovo TB-7305X TWRP) will **not** boot.
+
+Two fixes were required:
+
+* the panel is natively **landscape** with `ro.sf.hwrotation=270`; the image sets
+  **`persist.twrp.rotation=270`**, which rotates the UI *and* the touch mapping to portrait;
+* TWRP's ADB needed **`sys.usb.ffs.aio_compat=1`** (the donor used `0`) to enumerate.
+
+Flash with **BROM**, because `fastboot flash` is broken on this LK (it tries to fetch a
+nonexistent `super` partition):
+
+```bat
+python mtk.py w recovery twrp-3.7.0-pbtab100-2g4.img
+```
+
+Then boot recovery with **Volume Up + Power**. Rollback with the included stock recovery image.
+**Only the `recovery` partition changes** — Android, boot and userdata are untouched. Full
+instructions, keys and checksums: [`docs/TWRP.md`](docs/TWRP.md).
 
 ---
 
