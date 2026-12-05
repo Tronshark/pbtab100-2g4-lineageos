@@ -208,6 +208,33 @@ neither `system` nor `boot`, so the stock restore path stays intact.
 
 ---
 
+## A TWRP that actually works
+
+For a device with no device tree and no forum thread, there was no TWRP either — so backups meant
+raw `dd` dumps over ADB. I ported **TWRP 3.7.0** by pairing the tablet's **own stock recovery
+kernel** (Linux 4.4.146, 32-bit ARM) with a 32-bit `armeabi-v7a` TWRP ramdisk and this device's real
+partition map. A 64-bit donor (such as the Lenovo TB-7305X TWRP) boots to a black screen — the
+kernel itself is 32-bit.
+
+Two details mattered:
+
+* **Rotation.** The panel is natively 1024x600 landscape; stock Android fakes portrait with
+  `ro.sf.hwrotation=270`. TWRP ignores that property, so the first build was landscape with dead
+  touch. TWRP does read **`persist.twrp.rotation`** at runtime: setting it to `270` rotates the UI
+  *and* swaps the input mapping to 600x1024.
+* **ADB.** The donor set `sys.usb.ffs.aio_compat 0`; this tablet's stock recovery uses `1`. With
+  `0`, TWRP's adbd never enumerated.
+
+The result boots to a **portrait, touch-working TWRP** and only writes the `recovery` partition.
+Flashing is done through **BROM (`mtkclient`)**, because `fastboot flash` on this LK trips over a
+nonexistent `super` partition and times out.
+
+It is published for other owners of the exact model in the
+[TWRP release](https://github.com/Tronshark/pbtab100-2g4-lineageos/releases/tag/twrp-3.7.0-pbtab100-2g4),
+with the stock recovery included for rollback. Guide: [`TWRP.md`](TWRP.md).
+
+---
+
 ## Restoring stock
 
 Because the GSI flash only replaces `system`, going back is a matter of writing the stock
@@ -259,7 +286,10 @@ The repo contains:
   images, with SHA-256 checksums.
 * `scripts/` — one-click GSI flasher, stock-boot restore, full partition dumper, the `.gz`/`.xz` +
   sparse-image unpacker, and the performance-tuning rc + batch file.
+* `twrp/` — **TWRP 3.7.0 port** for the PBTAB100-2G4 (primary + 90-degree fallback, flash and
+  rollback scripts, checksums).
 * `docs/PARTITIONS.md` — the complete partition map read from the running device.
+* `docs/TWRP.md` — how the TWRP port was built, what was fixed, and its limitations.
 
 Verified GSI checksums:
 
