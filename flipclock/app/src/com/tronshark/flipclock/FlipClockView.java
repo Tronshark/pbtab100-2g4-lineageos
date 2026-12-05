@@ -215,39 +215,115 @@ public class FlipClockView extends View {
         float H = getHeight();
         if (W <= 0 || H <= 0) return;
 
-        float cardW = Math.min(W * 0.205f, H * 0.165f);
-        float cardH = cardW * 1.42f;
-        float pairGap = cardW * 0.10f;
-        float colonSpace = cardW * 0.46f;
-        float hhBlock = 2f * cardW + pairGap;
-        float totalW = 2f * hhBlock + colonSpace;
-        float x0 = (W - totalW) / 2f;
-        float clockCY = H * 0.44f;
-        float top = clockCY - cardH / 2f;
-        float radius = cardW * 0.14f;
+        // Landscape:  HH : MM in one row (fills the wide panel).
+        // Portrait:   hours on top, minutes below, AM/PM above hours.
+        boolean landscape = W > H;
+        float cardW;
+        float cardH;
+        float pairGap;
+        float colonSpace;
+        float hhBlock;
+        float totalW;
+        float x0;
+        float top;
+        float radius;
+        float dateY;
+        float batteryY;
+        float rowGap = 0f;
+
+        if (landscape) {
+            // The clock is cardW * (4 + 2*0.10 + 0.46) wide.
+            float widthFactor = 4f + 2f * 0.10f + 0.46f;
+            cardW = Math.min(W * 0.94f / widthFactor, H * 0.50f / 1.42f);
+            cardH = cardW * 1.42f;
+            pairGap = cardW * 0.10f;
+            colonSpace = cardW * 0.46f;
+            hhBlock = 2f * cardW + pairGap;
+            totalW = 2f * hhBlock + colonSpace;
+            x0 = (W - totalW) / 2f;
+            radius = cardW * 0.14f;
+
+            // Reserve space for AM/PM so it cannot be clipped at the top.
+            float ampmSpace = is24h ? 0f : cardH * 0.14f;
+            float dateSize = cardH * 0.17f;
+            float dateH = dateSize * 1.25f;
+            float gapDate = cardH * 0.20f;
+            float gapBatt = cardH * 0.14f;
+            float battH = cardH * 0.135f;
+            float blockH = ampmSpace + cardH + gapDate + dateH + gapBatt + battH;
+            float blockTop = (H - blockH) / 2f;
+
+            top = blockTop + ampmSpace;
+            dateY = top + cardH + gapDate + dateH * 0.80f;
+            batteryY = top + cardH + gapDate + dateH + gapBatt + battH / 2f;
+        } else {
+            // Stacked: hours row on top, minutes row below.
+            pairGap = 0f; // set after cardW is known
+            // Two cards across: width = 2*cardW + pairGap.
+            // Two rows: height = ampmSpace + cardH + rowGap + cardH + date/batt.
+            cardW = Math.min(W * 0.30f, H * 0.145f);
+            cardH = cardW * 1.42f;
+            pairGap = cardW * 0.10f;
+            colonSpace = 0f;
+            hhBlock = 2f * cardW + pairGap;
+            totalW = hhBlock;
+            x0 = (W - totalW) / 2f;
+            radius = cardW * 0.14f;
+            rowGap = cardH * 0.10f;
+
+            float ampmSpace = is24h ? 0f : cardH * 0.22f;
+            float dateSize = cardH * 0.17f;
+            float dateH = dateSize * 1.25f;
+            float gapDate = cardH * 0.22f;
+            float gapBatt = cardH * 0.14f;
+            float battH = cardH * 0.135f;
+            float blockH = ampmSpace + cardH + rowGap + cardH + gapDate + dateH + gapBatt + battH;
+            float blockTop = (H - blockH) / 2f;
+
+            top = blockTop + ampmSpace;
+            float bottomTop = top + cardH + rowGap;
+            dateY = bottomTop + cardH + gapDate + dateH * 0.80f;
+            batteryY = bottomTop + cardH + gapDate + dateH + gapBatt + battH / 2f;
+        }
 
         float digitSize = cardH * 0.72f;
         digitPaint.setTextSize(digitSize);
         flapPaint.setTextSize(digitSize);
         Paint.FontMetrics fm = digitPaint.getFontMetrics();
-        float baseline = clockCY - (fm.ascent + fm.descent) / 2f;
 
         long now = SystemClock.uptimeMillis();
         boolean animating = false;
 
         float[] xs = new float[4];
-        xs[0] = x0;
-        xs[1] = x0 + cardW + pairGap;
-        float mmStart = x0 + hhBlock + colonSpace;
-        xs[2] = mmStart;
-        xs[3] = mmStart + cardW + pairGap;
+        float[] cys = new float[4];
+        if (landscape) {
+            xs[0] = x0;
+            xs[1] = x0 + cardW + pairGap;
+            float mmStart = x0 + hhBlock + colonSpace;
+            xs[2] = mmStart;
+            xs[3] = mmStart + cardW + pairGap;
+            float cy = top + cardH / 2f;
+            for (int i = 0; i < 4; i++) cys[i] = cy;
+        } else {
+            float topRow = top + cardH / 2f;
+            float bottomRow = top + cardH + rowGap + cardH / 2f;
+            xs[0] = x0;
+            xs[1] = x0 + cardW + pairGap;
+            xs[2] = x0;
+            xs[3] = x0 + cardW + pairGap;
+            cys[0] = topRow;
+            cys[1] = topRow;
+            cys[2] = bottomRow;
+            cys[3] = bottomRow;
+        }
 
         for (int i = 0; i < 4; i++) {
-            RectF card = new RectF(xs[i], top, xs[i] + cardW, top + cardH);
+            RectF card = new RectF(xs[i], cys[i] - cardH / 2f, xs[i] + cardW, cys[i] + cardH / 2f);
             drawCardBase(canvas, card, radius);
 
             float cx = card.centerX();
             float seamY = card.centerY();
+            float baseline = seamY - (fm.ascent + fm.descent) / 2f;
             boolean active = flipping[i];
             float t = 1f;
             if (active) {
@@ -280,21 +356,28 @@ public class FlipClockView extends View {
             canvas.drawRoundRect(card, radius, radius, outlinePaint);
         }
 
-        float colonCX = x0 + hhBlock + colonSpace / 2f;
-        float dotR = cardW * 0.052f;
-        canvas.drawCircle(colonCX, clockCY - cardH * 0.18f, dotR, colonPaint);
-        canvas.drawCircle(colonCX, clockCY + cardH * 0.18f, dotR, colonPaint);
-
-        if (!is24h) {
-            ampmPaint.setTextSize(cardH * 0.14f);
-            canvas.drawText(pm ? "PM" : "AM", colonCX, top - cardH * 0.10f, ampmPaint);
+        if (landscape) {
+            float colonCX = x0 + hhBlock + colonSpace / 2f;
+            float dotR = cardW * 0.052f;
+            float clockCY = top + cardH / 2f;
+            canvas.drawCircle(colonCX, clockCY - cardH * 0.18f, dotR, colonPaint);
+            canvas.drawCircle(colonCX, clockCY + cardH * 0.18f, dotR, colonPaint);
+            if (!is24h) {
+                ampmPaint.setTextSize(cardH * 0.14f);
+                canvas.drawText(pm ? "PM" : "AM", colonCX, top - cardH * 0.10f, ampmPaint);
+            }
+        } else {
+            if (!is24h) {
+                ampmPaint.setTextSize(cardH * 0.16f);
+                float ampmY = top - cardH * 0.08f;
+                canvas.drawText(pm ? "PM" : "AM", x0 + hhBlock / 2f, ampmY, ampmPaint);
+            }
         }
 
         datePaint.setTextSize(cardH * 0.17f);
-        float dateY = top + cardH + H * 0.075f;
         canvas.drawText(dateStr, W / 2f, dateY, datePaint);
 
-        drawBattery(canvas, W, dateY + H * 0.06f, cardH);
+        drawBattery(canvas, W, batteryY, cardH);
 
         if (animating) postInvalidateOnAnimation();
     }
