@@ -1,0 +1,19 @@
+# PBTAB100-2G4 persistent performance tuning
+# Installed to /vendor/etc/init/zz-pbtune.rc by scripts/tune_performance.bat
+#
+# /vendor is mounted read-write on this GSI, and init reads *.rc from
+# /vendor/etc/init at boot, so this survives reboots without touching
+# system or boot.
+#
+# Revert: delete /vendor/etc/init/zz-pbtune.rc and reboot.
+#
+# Note: CPU scaling_min_freq is intentionally NOT set here. MediaTek PPM
+# re-asserts the 299 MHz floor within a minute, and the smoothness comes
+# from the noop scheduler + large read-ahead + interactive governor below,
+# which do persist.
+
+on property:sys.boot_completed=1
+    write /sys/block/mmcblk0/queue/scheduler noop
+    write /sys/block/mmcblk0/queue/read_ahead_kb 1024
+    write /sys/block/dm-0/queue/read_ahead_kb 1024
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor interactive

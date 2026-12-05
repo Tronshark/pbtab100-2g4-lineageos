@@ -23,7 +23,8 @@ The good news: this tablet is **Project Treble compliant**, and that changes eve
 | RAM / storage | 2 GB / 16 GB eMMC |
 | Display | 600 × 1024, 160 dpi |
 | Stock | Android 9 (PPR1.180610.011), kernel 4.4.146, VNDK 28, A-only, system-as-root |
-| **Working upgrade** | **LineageOS 19.1 (Android 12) `a64_bvN` GSI by Andy Yan** |
+| **Working upgrade** | **LineageOS 19.1 (Android 12) `a64_bvN` or LineageOS 18.1 (Android 11) `a64_bvS` GSI by Andy Yan** |
+| Smoother daily driver | **LineageOS 18.1 (Android 11)** on 2 GB, after the tuning described below |
 | Android 13+ | Does **not** boot (FDE removed — details below) |
 
 ---
@@ -71,7 +72,9 @@ place to write. Boot loop.
 That single fact sets the ceiling: **Android 12 is the last release that still speaks FDE**, so
 LineageOS 19.1 is the newest practical GSI for this tablet unless someone builds a vendor image
 with file-based encryption. Android 10 and 11 (LineageOS 17.1 / 18.1) sit in the same compatible
-family and should also boot, but 12 is the sweet spot.
+family, and I later ran Android 11 as a daily driver: it boots on exactly the same `system`-only
+flash and is **noticeably lighter on 2 GB**. See [Speed](#speed-why-did-android-12-feel-slow-and-what-fixed-it)
+below.
 
 ---
 
@@ -138,9 +141,10 @@ After a week of daily use:
 * **SELinux** — permissive in this GSI build. LineageOS shows a "Trust" warning that security is
   weakened. It is cosmetic; you can silence just that notification channel. Switching to
   enforcing without a properly labelled vendor could break camera/storage, so I left it alone.
-* **Performance** — honest answer: Android 12 on 2 GB is *usable*, not fast. It is smoother than
-  the stock Android 9 build in the launcher and settings, and slower when several apps are
-  resident. Vanilla (no GApps) is the difference between "fine" and "frustrating".
+* **Performance** — honest answer: Android 12 on 2 GB is *usable*; Android 11 is *smooth*. The
+  launcher and settings are quicker than the stock Android 9 build, and vanilla (no GApps) is the
+  difference between "fine" and "frustrating". The tuning below is what turned Android 11 from
+  "okay" into "this feels like a normal tablet".
 
 ### Nice-to-haves that work well on it
 
@@ -150,11 +154,66 @@ After a week of daily use:
 
 ---
 
+## Speed: why did Android 12 feel slow, and what fixed it?
+
+On 2 GB, the ROM was only half the problem. The stock vendor defaults that survive under any GSI
+are tuned for battery, and they fight the UI:
+
+* **`cfq` I/O scheduler** on a single slow eMMC — the kernel spends time reordering requests it
+  cannot reorder usefully.
+* **128 KB read-ahead** — every cold app start turns into many small reads.
+* **`schedplus` governor** ramping between **299 MHz and 1.27 GHz** — the core sits at 299 MHz
+  when you touch the screen and has to ramp before it can draw.
+* **No zRAM at all** — this vendor kernel has no zram module, so there is zero swap and memory
+  pressure kills background apps.
+* A weak PowerVR GE8100 GPU against Android 12's heavier rendering.
+
+I first tried this on Android 12, but the 19.1 `a64_bvN` build **refuses `adb root`**
+(`ADB Root access is disabled by system setting`), so the CPU/I/O knobs stayed locked. On
+**Android 11 (`18.1 a64_bvS`) `adb root` works**, and the same tablet became smooth.
+
+| Setting | Stock | Tuned |
+|---|---|---|
+| I/O scheduler | `cfq` | `noop` |
+| Read-ahead (`mmcblk0`, `dm-0`) | 128 KB | 1024 KB |
+| CPU governor | `schedplus` | `interactive` |
+| Animations | 1.0× | 0.5× |
+| Background Wi-Fi/BLE scanning | on | off |
+
+The scheduler has a built-in LineageOS hook, so it persists through a property:
+
+```bash
+adb root
+adb shell setprop persist.sys.io.scheduler noop
+```
+
+The rest is re-applied at every boot by one small init script on `/vendor` (mounted read-write;
+`/system` is read-only under dm-verity):
+
+```bash
+adb root && adb remount
+adb push scripts/zz-pbtune.rc /data/local/tmp/
+adb shell "cp /data/local/tmp/zz-pbtune.rc /vendor/etc/init/zz-pbtune.rc"
+adb shell "chmod 0644 /vendor/etc/init/zz-pbtune.rc && chown root:root /vendor/etc/init/zz-pbtune.rc"
+adb reboot
+```
+
+One caveat worth documenting: raising the **CPU minimum frequency** (299 → 624 MHz) looks like it
+works, then silently reverts within a minute. MediaTek's **PPM** power manager owns CPU limits and
+re-asserts the floor; the write is not durable. It also is not necessary — `noop` + large
+read-ahead + `interactive` are what remove the stutter, and they *do* persist.
+
+Everything here is reversible (delete the rc file, clear the property, reboot) and touches
+neither `system` nor `boot`, so the stock restore path stays intact.
+
+---
+
 ## Restoring stock
 
-Because the stock `boot` and `vendor` were never touched, going back is a matter of writing the
-stock `system` and `vendor` images back (or just `boot` if you only broke boot with a bad Magisk
-patch). I keep a full 3.85 GB partition dump — 41 partitions including `preloader`, `lk`, `dtbo`,
+Because the GSI flash only replaces `system`, going back is a matter of writing the stock
+`system` and `vendor` images back (or just `boot` if you only broke boot with a bad Magisk
+patch). If you applied the [performance tuning](#speed-why-did-android-12-feel-slow-and-what-fixed-it),
+also delete `/vendor/etc/init/zz-pbtune.rc` before or after reflashing. I keep a full 3.85 GB partition dump — 41 partitions including `preloader`, `lk`, `dtbo`,
 `logo`, `nvram`, `nvdata`, `persist`, `seccfg`, `metadata`, `system`, `vendor` — with SHA-256
 checksums. The small, most useful images (`boot`, `recovery`, `dtbo`, `logo`, `lk`, both
 preloaders) are published in the GitHub repo linked below so other owners can unbrick or restore
@@ -182,9 +241,10 @@ It may boot, but `a64` matches the stock configuration (32-bit userspace, 64-bit
 Not on the `bvN` image. Use Aurora Store, or flash the `bgN` variant and accept the RAM cost.
 
 **Is it worth it?**
-If you want a current Android security model, gesture navigation, and a supported app ecosystem
-on hardware that was abandoned at Android 9 — yes. If you need speed above all, the stock Android
-9 build is lighter. For me, Android 12 turned a drawer tablet into something I actually use.
+If you want a newer Android and a supported app ecosystem on hardware abandoned at Android 9 —
+yes. If speed is the priority on 2 GB, run **LineageOS 18.1 (Android 11)** rather than 12, and apply
+the tuning above: that is the configuration that actually feels smooth. For me it turned a drawer
+tablet into something I use.
 
 ---
 
@@ -197,8 +257,8 @@ The repo contains:
 
 * `stock/` — stock `boot.img`, `recovery.img`, `dtbo.img`, `logo.img`, `lk.img`, both preloader
   images, with SHA-256 checksums.
-* `scripts/` — one-click GSI flasher, stock-boot restore, full partition dumper, and the
-  `.gz`/`.xz` + sparse-image unpacker.
+* `scripts/` — one-click GSI flasher, stock-boot restore, full partition dumper, the `.gz`/`.xz` +
+  sparse-image unpacker, and the performance-tuning rc + batch file.
 * `docs/PARTITIONS.md` — the complete partition map read from the running device.
 
 Verified GSI checksums:

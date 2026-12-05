@@ -1,4 +1,4 @@
-﻿# Precision Biometric PBTAB100-2G4 — LineageOS 19.1 (Android 12) GSI
+﻿# Precision Biometric PBTAB100-2G4 — LineageOS 18.1 / 19.1 GSI (Android 11 / 12)
 
 Community notes, stock partition images and flashing scripts for the **Precision Biometric
 PBTAB100-2G4** tablet (MediaTek MT8765WB / MT6739, 2 GB RAM, 16 GB eMMC, Android 9 stock).
@@ -8,8 +8,11 @@ however, expose a fully working **Project Treble** vendor interface (VNDK 28), s
 **Generic System Image (GSI)**. I tested several and found a configuration that boots and works
 as a daily driver.
 
-> **Tested and working: LineageOS 19.1 (Android 12) `a64_bvN` GSI by Andy Yan.**
+> **Tested and working: LineageOS 19.1 (Android 12) `a64_bvN` and LineageOS 18.1 (Android 11)
+> `a64_bvS` GSIs by Andy Yan.**
 > Android 13+ does **not** boot on this device (see [Why Android 13 fails](#why-android-13-fails)).
+> On 2 GB of RAM, **Android 11 (18.1) is the smoother daily driver** once the
+> [performance tuning](#performance-tuning-2-gb-ram) below is applied.
 
 > **Stock firmware download:** all flashable stock images (boot, recovery, dtbo, logo, lk,
 > preloaders, modem firmware, **system**, **vendor**) are attached to the
@@ -50,10 +53,15 @@ It is a rebadged Lenovo Tab M7-class device, which is why Lenovo vendor files ap
 |---|---|---|---|
 | 9 | 16.0 | `a64_bvN` | Boots (used as fallback) |
 | 10 | 17.1 | `a64_bvS` | Expected to work (same Treble family, not tested here) |
-| 11 | 18.1 | `a64_bvS` | Expected to work (same Treble family, not tested here) |
+| 11 | 18.1 | `a64_bvS` | **Tested — boots; lightest and smoothest of the three** |
 | **12** | **19.1** | **`a64_bvN`** | **Tested — boots, camera, Wi-Fi, storage, Bluetooth OK** |
 | 13 | 20.0 | `a64_bvN` | **Does not boot** — boot loop (FDE removed in Android 13) |
 | 14 | 21.x | `a64_bvN` | Not attempted (same FDE limitation as 13) |
+
+Android 11 (18.1) and 12 (19.1) both boot on the same `system`-only flash. Day to day, **Android 11
+is noticeably lighter**: the system itself uses less RAM, and `a64_bvS` allows `adb root`, which is
+what makes the [performance tuning](#performance-tuning-2-gb-ram) possible. Android 12 is the
+newest release that still supports this vendor's FDE, but it is heavier on 2 GB.
 
 ### Which GSI family, exactly?
 
@@ -146,6 +154,75 @@ The tablet panel is 600×1024 at 160 dpi. Android 12L shows a taskbar when the s
 
 ---
 
+## Performance tuning (2 GB RAM)
+
+The stock storage and power defaults are tuned for battery life, not responsiveness. These small,
+root-only changes made **LineageOS 18.1 (Android 11)** feel smooth on this tablet; they are fully
+reversible and do not touch `system` or `boot`.
+
+| Setting | Stock | Tuned | Why |
+|---|---|---|---|
+| eMMC I/O scheduler | `cfq` | `noop` | no queue reordering on a single slow device |
+| Read-ahead (`mmcblk0` **and** `dm-0`) | 128 KB | 1024 KB | fewer, larger reads from eMMC |
+| CPU governor | `schedplus` | `interactive` | less aggressive idle/ramp cycling |
+| Animations | 1.0× | 0.5× | perceived responsiveness |
+| Background Wi-Fi/BLE scanning | on | off | avoids radio churn and wakeups |
+
+> `adb root` is required. It works on the 18.1 `a64_bvS` image; on 19.1 `a64_bvN` the GSI refuses
+> it, so apply these on Android 11.
+
+### One-click
+
+[`scripts/tune_performance.bat`](scripts/tune_performance.bat) — requires `adb` in `PATH` and USB
+debugging enabled:
+
+```bat
+scripts\tune_performance.bat
+```
+
+### Manual (persistent)
+
+The I/O scheduler already has a LineageOS init hook, so it only needs a persistent property:
+
+```bash
+adb root
+adb shell setprop persist.sys.io.scheduler noop
+```
+
+The rest is re-applied on every boot by a tiny init script placed on `/vendor` (mounted
+read-write; `/system` is read-only under dm-verity):
+
+```bash
+adb root && adb remount
+adb push scripts/zz-pbtune.rc /data/local/tmp/
+adb shell "cp /data/local/tmp/zz-pbtune.rc /vendor/etc/init/zz-pbtune.rc"
+adb shell "chmod 0644 /vendor/etc/init/zz-pbtune.rc && chown root:root /vendor/etc/init/zz-pbtune.rc"
+adb reboot
+```
+
+Verify after the reboot:
+
+```bash
+adb shell "cat /sys/block/mmcblk0/queue/scheduler"                       # [noop] deadline cfq
+adb shell "cat /sys/block/mmcblk0/queue/read_ahead_kb"                   # 1024
+adb shell "cat /sys/devices/system/cpu/cpufreq/policy0/scaling_governor" # interactive
+```
+
+**About the CPU minimum frequency:** raising `scaling_min_freq` (299 → 624 MHz) only sticks for a
+few seconds; MediaTek's PPM power manager re-asserts the minimum. It is not needed — the scheduler,
+read-ahead and governor are what remove the stutter.
+
+### Revert
+
+```bat
+adb root && adb remount
+adb shell rm /vendor/etc/init/zz-pbtune.rc
+adb shell setprop persist.sys.io.scheduler ""
+adb reboot
+```
+
+---
+
 ## Restoring stock
 
 Small stock partitions are in [`stock/`](stock/) with checksums in
@@ -191,7 +268,9 @@ python mtk.py reset
 * **Android 12L taskbar.** Fix with the density override above.
 * **No Google Play.** The `bvN` image is vanilla. Use Aurora Store, or flash the `bgN` GApps
   variant if you really need Play Services (at the cost of RAM).
-* **2 GB RAM.** Android 12 is usable but not fast. Keep animations short and avoid heavy apps.
+* **2 GB RAM.** Android 12 is usable; Android 11 (18.1) is lighter, and the
+  [performance tuning](#performance-tuning-2-gb-ram) above is the single biggest speed-up. Keep
+  animations short and avoid resident heavy apps.
 
 ---
 
@@ -199,7 +278,7 @@ python mtk.py reset
 
 ```
 stock/                  small stock partitions (boot, recovery, dtbo, logo, lk, preloaders)
-scripts/                flashing, dumping and unpacking helpers
+scripts/                flashing, dumping, unpacking and performance-tuning helpers
 docs/ARTICLE.md         the long write-up (publishable)
 docs/FULL_DUMP.md       full stock firmware release: files, hashes, join + restore guide
 docs/PARTITIONS.md      full partition map
